@@ -1,17 +1,18 @@
-const cacheName = 'card-table-v4';
+const cacheName = 'card-table-v5';
 const files = [
-  './', './index.html', './app.js', './style.css', './manifest.webmanifest',
+  './', './index.html', './app.js?v=5', './style.css?v=5', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch.png',
   './assets/card-table.webp',
-  './games/cards.js', './games/feedback.js', './games/classics.js', './games/classics.css',
-  './games/patience.js', './games/patience.css', './games/bots.js', './games/bots.css',
-  './games/gin.js', './games/gin.css',
+  './games/cards.js', './games/feedback.js?v=5', './games/classics.js?v=5', './games/classics.css?v=5',
+  './games/patience.js?v=5', './games/patience.css?v=5', './games/bots.js?v=5', './games/bots.css?v=5',
+  './games/gin.js?v=5', './games/gin.css?v=5',
 ];
 const scope = self.registration.scope;
 const assets = new Set(files.map(file => new URL(file, scope).href));
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)));
+  const requests = [...assets].map(url => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(requests)));
 });
 
 self.addEventListener('activate', event => {
@@ -25,13 +26,16 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const { request } = event;
-  const asset = request.url.split(/[?#]/, 1)[0];
+  const navigation = request.mode === 'navigate';
+  // Offline navigation can reuse the app shell across query strings. Scripts
+  // and styles must match their full URLs to keep release versions distinct.
+  const asset = navigation ? request.url.split(/[?#]/, 1)[0] : request.url;
   if (request.method !== 'GET' || !assets.has(asset)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     try {
-      const response = await fetch(request);
+      const response = await fetch(request, { cache: 'no-cache' });
       if (response.ok) await cache.put(asset, response.clone()).catch(() => {});
       return response;
     } catch {

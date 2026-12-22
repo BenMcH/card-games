@@ -1,5 +1,5 @@
 import { deck, cardButton } from './cards.js';
-import { feedback, installDrag } from './feedback.js';
+import { feedback, installDrag } from './feedback.js?v=5';
 
 // ---------------------------------------------------------------------------
 // Shared helpers

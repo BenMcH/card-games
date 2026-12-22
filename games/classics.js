@@ -1,5 +1,5 @@
 import { deck, cardButton } from './cards.js';
-import { feedback, installDrag } from './feedback.js';
+import { feedback, installDrag } from './feedback.js?v=5';
 
 const SUITS = Object.freeze(['S', 'H', 'D', 'C']);
 const SUIT_NAMES = Object.freeze({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' });

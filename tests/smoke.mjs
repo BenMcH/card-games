@@ -477,6 +477,40 @@ test('automated accessibility audit of the catalog and every game', async () => 
   });
 });
 
+test('an older cached stylesheet cannot break dark mode or touch dragging', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    await page.route(url => url.pathname.endsWith('/style.css') && !url.search, route => route.fulfill({
+      contentType: 'text/css',
+      body: ':root { background: #f6f1e6; } button, a { touch-action: manipulation; }',
+    }));
+    // Keep the deck in suit order so the first tableau card is the Ace of Spades.
+    await page.addInitScript(() => { Math.random = () => 0.99999; });
+    await openGame(page, 'klondike');
+    const theme = page.getByLabel('Color theme');
+    const surface = () => page.locator('html').evaluate(element => getComputedStyle(element).backgroundColor);
+    await theme.selectOption('light');
+    const light = await surface();
+    await theme.selectOption('dark');
+    assert.notEqual(await surface(), light, 'Dark mode changes the page surface');
+
+    const ace = page.locator('#game-board button[data-zone="tableau"][data-card-id="0-S-1"]');
+    const foundation = page.locator('#game-board button[data-zone="foundation"][data-index="0"]');
+    assert.equal(await ace.evaluate(element => getComputedStyle(element).touchAction), 'none');
+    const from = await ace.boundingBox();
+    const to = await foundation.boundingBox();
+    const touch = await context.newCDPSession(page);
+    const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+    const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+    await page.locator('.card-drag-ghost').waitFor();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const saved = await snapshot(page, 'klondike');
+    assert.equal(saved.state.foundations[0][0]?.id, '0-S-1');
+    assert.equal(await page.locator('.card-drag-ghost').count(), 0);
+  });
+});
+
 test('a fresh mobile page can open every board offline after the initial visit', async () => {
   await withPage({ width: 390, height: 844 }, async (page, context) => {
     await page.goto(base);

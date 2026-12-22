@@ -1,8 +1,8 @@
-import { initSoundControl, initThemeControl } from './games/feedback.js';
+import { initSoundControl, initThemeControl } from './games/feedback.js?v=5';
 
-const classics = () => import('./games/classics.js');
-const patience = () => import('./games/patience.js');
-const bots = () => import('./games/bots.js');
+const classics = () => import('./games/classics.js?v=5');
+const patience = () => import('./games/patience.js?v=5');
+const bots = () => import('./games/bots.js?v=5');
 
 const games = [
   { id: 'klondike', name: 'Solitaire', style: 'fern', symbol: '♠', rank: 'K', tag: 'Klondike',
@@ -20,7 +20,7 @@ const games = [
   { id: 'hearts', name: 'Hearts', style: 'plum', symbol: '♥', rank: 'Q', tag: '3 computer opponents', bot: true,
     description: 'Keep your score low and watch out for the queen of spades.', module: bots, mount: 'mountHearts', rules: 'heartsRules' },
   { id: 'gin', name: 'Gin Rummy', style: 'ink', symbol: '♣', rank: 'J', tag: '1 computer opponent', bot: true,
-    description: 'Make sets and runs, then knock before your opponent.', module: () => import('./games/gin.js'), mount: 'mountGin', rules: 'ginRules' },
+    description: 'Make sets and runs, then knock before your opponent.', module: () => import('./games/gin.js?v=5'), mount: 'mountGin', rules: 'ginRules' },
 ];
 
 const main = document.querySelector('#main');

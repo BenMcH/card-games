@@ -6,6 +6,6 @@ The app saves your current deals on this device. You can add it to your home scr
 
 ## Development
 
-Run `npm start` from the repository root and open `http://localhost:8080`. The app uses native HTML, CSS, and JavaScript modules. It deploys directly from the `main` branch root on GitHub Pages. When adding required offline assets, update the file list and cache version in `sw.js`.
+Run `npm start` from the repository root and open `http://localhost:8080`. The app uses native HTML, CSS, and JavaScript modules. It deploys directly from the `main` branch root on GitHub Pages. When releasing changes to styles or scripts, advance their URL version in the HTML, module imports, and `sw.js` together. Update the service worker cache name and include any new offline assets in its file list.
 
 See [browser smoke tests](tests/README.md) for instructions on checking gameplay, saves, accessibility, and offline play.
