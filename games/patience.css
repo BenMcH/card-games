@@ -433,38 +433,6 @@
   pointer-events: none;
 }
 
-/* -------------------------------- Rules --------------------------------- */
-
-.patience .patience-rules {
-  padding-top: 4px;
-  border-top: 1px solid var(--patience-line);
-  color: var(--patience-muted);
-  font-size: clamp(0.72rem, 2.4vw, 0.8rem);
-  line-height: 1.4;
-}
-
-.patience .patience-rules summary {
-  width: fit-content;
-  max-width: 100%;
-  padding: 8px 0;
-  color: var(--patience-muted);
-  font-weight: 750;
-  line-height: 1.25;
-  cursor: pointer;
-  border-radius: 6px;
-}
-
-.patience .patience-rules ul {
-  display: grid;
-  gap: 4px;
-  margin: 2px 0;
-  padding-left: 1.15rem;
-}
-
-.patience .patience-rules li {
-  overflow-wrap: anywhere;
-}
-
 /* ------------------------------ Small screens --------------------------- */
 
 @media (max-width: 420px) {

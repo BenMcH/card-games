@@ -159,7 +159,7 @@ function prepareHost(host) {
   }
 }
 
-function createShell({ game, title, rules }) {
+function createShell({ game, title }) {
   const root = make('section', 'patience');
   root.dataset.game = game;
   root.setAttribute('aria-label', `${title} game`);
@@ -175,13 +175,7 @@ function createShell({ game, title, rules }) {
   board.setAttribute('role', 'group');
   board.setAttribute('aria-label', `${title} board`);
 
-  const help = make('details', 'patience-rules');
-  help.append(make('summary', '', 'House rules'));
-  const list = make('ul', '');
-  for (const line of rules) list.append(make('li', '', line));
-  help.append(list);
-
-  root.append(top, banner, board, help);
+  root.append(top, banner, board);
   return { root, top, meta, banner, board };
 }
 
@@ -254,7 +248,7 @@ export function mountSpider(host, api = {}) {
   if (!host) throw new Error('mountSpider requires a host element');
   prepareHost(host);
 
-  const ui = createShell({ game: 'spider', title: 'Spider Solitaire', rules: spiderRules });
+  const ui = createShell({ game: 'spider', title: 'Spider Solitaire' });
   let state = null;
   let selected = null;
   let hint = null;
@@ -948,7 +942,7 @@ export function mountPyramid(host, api = {}) {
   if (!host) throw new Error('mountPyramid requires a host element');
   prepareHost(host);
 
-  const ui = createShell({ game: 'pyramid', title: 'Pyramid', rules: pyramidRules });
+  const ui = createShell({ game: 'pyramid', title: 'Pyramid' });
   let state = null;
   let selected = null;
   let hint = null;
@@ -1581,7 +1575,7 @@ export function mountTripeaks(host, api = {}) {
   if (!host) throw new Error('mountTripeaks requires a host element');
   prepareHost(host);
 
-  const ui = createShell({ game: 'tripeaks', title: 'TriPeaks', rules: tripeaksRules });
+  const ui = createShell({ game: 'tripeaks', title: 'TriPeaks' });
   let state = null;
   let hint = null;
   let hintMoves = null;

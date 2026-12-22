@@ -226,9 +226,9 @@
 
 /* Slightly tighter controls on very narrow phones. */
 @container (max-width: 310px) {
-  .classics-controls { gap: 4px; }
+  .classics-controls { gap: 3px; }
   .classics-chip { padding-inline: 5px; font-size: .74rem; }
-  .classics-auto { padding-inline: 6px; font-size: .74rem; }
+  .classics-auto { padding-inline: 5px; font-size: .74rem; }
   .classics-stats { font-size: .68rem; }
 }
 

@@ -1,4 +1,4 @@
-const cacheName = 'card-table-v1';
+const cacheName = 'card-table-v2';
 const files = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch.png',
