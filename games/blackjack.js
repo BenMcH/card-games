@@ -1,5 +1,5 @@
 import { deck, cardButton, suits, rankLabel, cardName } from './cards.js';
-import { feedback } from './feedback.js?v=8';
+import { feedback } from './feedback.js?v=9';
 
 const SUIT_KEYS = ['S', 'H', 'D', 'C'];
 const MIN_BET = 10;

@@ -1,11 +1,12 @@
-import { initSoundControl, initHapticsControl, initThemeControl } from './games/feedback.js?v=8';
+import { initSoundControl, initHapticsControl, initThemeControl } from './games/feedback.js?v=9';
 
-const classics = () => import('./games/classics.js?v=8');
-const patience = () => import('./games/patience.js?v=8');
-const bots = () => import('./games/bots.js?v=8');
-const trash = () => import('./games/trash.js?v=8');
-const rummyRelay = () => import('./games/rummy-relay.js?v=8');
-const blackjack = () => import('./games/blackjack.js?v=8');
+const classics = () => import('./games/classics.js?v=9');
+const patience = () => import('./games/patience.js?v=9');
+const bots = () => import('./games/bots.js?v=9');
+const trash = () => import('./games/trash.js?v=9');
+const rummyRelay = () => import('./games/rummy-relay.js?v=9');
+const blackjack = () => import('./games/blackjack.js?v=9');
+const family = () => import('./games/family.js?v=9');
 
 const games = [
   { id: 'klondike', name: 'Solitaire', style: 'fern', symbol: '♠', rank: 'K', tag: 'Klondike',
@@ -23,13 +24,19 @@ const games = [
   { id: 'hearts', name: 'Hearts', style: 'plum', symbol: '♥', rank: 'Q', tag: '3 computer opponents', bot: true,
     description: 'Keep your score low and watch out for the queen of spades.', module: bots, mount: 'mountHearts', rules: 'heartsRules' },
   { id: 'gin', name: 'Gin Rummy', style: 'ink', symbol: '♣', rank: 'J', tag: '1 computer opponent', bot: true,
-    description: 'Make sets and runs, then knock before your opponent.', module: () => import('./games/gin.js?v=8'), mount: 'mountGin', rules: 'ginRules' },
+    description: 'Make sets and runs, then knock before your opponent.', module: () => import('./games/gin.js?v=9'), mount: 'mountGin', rules: 'ginRules' },
   { id: 'trash', name: 'Trash', style: 'fern', symbol: '♠', rank: 'A', tag: '1 computer opponent', bot: true,
     description: 'Fill your Ace-to-Ten layout, then shrink it hand by hand.', module: trash, mount: 'mountTrash', rules: 'trashRules' },
   { id: 'rummy-relay', name: 'Rummy Relay', style: 'plum', symbol: '♦', rank: '8', tag: '1 computer opponent', bot: true,
     description: 'Draw, claim an open contract, and race to three.', module: rummyRelay, mount: 'mountRummyRelay', rules: 'rummyRelayRules' },
   { id: 'blackjack', name: 'Blackjack', style: 'clay', symbol: '♥', rank: 'A', tag: '1 computer dealer', bot: true,
     description: 'Build the closest hand to 21 without going bust.', module: blackjack, mount: 'mountBlackjack', rules: 'blackjackRules' },
+  { id: 'go-fish', name: 'Go Fish', style: 'ink', symbol: '♠', rank: '7', tag: '1 computer opponent', bot: true,
+    description: 'Ask for ranks, collect books, and finish with the most.', module: family, mount: 'mountGoFish', rules: 'goFishRules' },
+  { id: 'old-maid', name: 'Old Maid', style: 'clay', symbol: '♥', rank: 'Q', tag: '1 computer opponent', bot: true,
+    description: 'Draw cards, discard pairs, and avoid the last queen.', module: family, mount: 'mountOldMaid', rules: 'oldMaidRules' },
+  { id: 'war', name: 'War', style: 'plum', symbol: '♣', rank: 'A', tag: '1 computer opponent', bot: true,
+    description: 'Flip cards, win battles, and take the whole deck.', module: family, mount: 'mountWar', rules: 'warRules' },
 ];
 
 const main = document.querySelector('#main');
@@ -125,7 +132,7 @@ function lobby() {
     <section class="hero" aria-labelledby="home-heading">
       <div class="hero-copy">
         <h1 id="home-heading">Pull up a chair.</h1>
-        <p>Eleven card games to play on your own or against the computer.</p>
+        <p>Fourteen card games to play on your own or against the computer.</p>
         <a class="primary hero-button" href="#/${recent?.id ?? 'klondike'}">${recent ? `Resume ${recent.name}` : 'Play Solitaire'} <span aria-hidden="true">→</span></a>
       </div>
       <img class="hero-art" src="./assets/card-table.webp" alt="" width="1140" height="760" fetchpriority="high">

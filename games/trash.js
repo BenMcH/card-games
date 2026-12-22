@@ -1,5 +1,5 @@
 import { deck, shuffle, cardButton, suits, rankLabel, cardName } from './cards.js';
-import { feedback, installDrag } from './feedback.js?v=8';
+import { feedback, installDrag } from './feedback.js?v=9';
 
 const BOT_NAME = 'Nell';
 const GRID_MAX = 10;

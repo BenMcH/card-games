@@ -23,6 +23,9 @@ const games = {
   trash: 'Trash',
   'rummy-relay': 'Rummy Relay',
   blackjack: 'Blackjack',
+  'go-fish': 'Go Fish',
+  'old-maid': 'Old Maid',
+  war: 'War',
 };
 const prefix = '/card-games/';
 const mime = {
@@ -288,7 +291,7 @@ test('the catalog filters and opens a game with the keyboard', async () => {
     await catalog.getByRole('button', { name: 'Solitaire', exact: true }).press('Enter');
     assert.equal(await links.count(), 5);
     await catalog.getByRole('button', { name: 'Play a bot' }).press('Enter');
-    assert.equal(await links.count(), 6);
+    assert.equal(await links.count(), 9);
     await links.filter({ hasText: 'Crazy Eights' }).press('Enter');
     await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
     assert.equal(new URL(page.url()).hash, '#/crazy-eights');
@@ -1232,6 +1235,273 @@ test('Blackjack offers a High Card bonus to earn chips when out of money', async
     assert.equal(back.wager, 0);
     assert.equal(back.bonus, null);
     await page.getByRole('button', { name: 'Deal for $20', exact: true }).waitFor();
+  });
+});
+
+test('Go Fish asks for ranks, makes books, undoes, and resumes a bot turn', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const pool = makePool();
+    const take = (suit, rank) => pool.take(suit, rank);
+    const playerHand = [take('S', 7), take('H', 7), take('C', 9)];
+    const botHand = [take('D', 7), take('C', 7), take('H', 9)];
+    const fixture = {
+      v: 1,
+      game: 'go-fish',
+      phase: 'player',
+      playerHand,
+      botHand,
+      stock: pool.rest(),
+      books: { player: [], bot: [] },
+      result: null,
+    };
+    assertFullDeck([...playerHand, ...botHand, ...fixture.stock], 'Go Fish fixture');
+    await seedGame(context, 'go-fish', fixture);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await openGame(page, 'go-fish');
+    const initial = await snapshot(page, 'go-fish');
+
+    await page.getByRole('button', { name: /ask Nell for 7s/i }).first().tap();
+    const booked = await changedSnapshot(page, 'go-fish', initial);
+    assert.deepEqual(booked.books.player, [7]);
+    assert.equal(booked.playerHand.length, 1);
+    assert.equal(booked.botHand.length, 1);
+    assert.equal(booked.phase, 'player');
+
+    await page.getByRole('button', { name: /Undo/ }).tap();
+    const undone = await changedSnapshot(page, 'go-fish', booked);
+    assert.deepEqual(undone.books.player, []);
+    assert.equal(undone.playerHand.length, 3);
+
+    await page.getByRole('button', { name: /ask Nell for 7s/i }).first().tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:go-fish'))?.snapshot;
+      return state?.books?.player?.length === 1;
+    });
+    await page.getByRole('button', { name: /ask Nell for 9s/i }).first().tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:go-fish'))?.snapshot;
+      return state?.playerHand?.length === 2;
+    });
+    await page.getByRole('button', { name: /ask Nell for 9s/i }).first().tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:go-fish'))?.snapshot;
+      return state?.phase === 'bot';
+    });
+    const passed = await snapshot(page, 'go-fish');
+    assert.equal(passed.stock.length, fixture.stock.length - 1);
+    assert.ok(passed.playerHand.some((card) => card.rank === 13), 'Go Fish draw added the top stock card');
+
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    assert.equal((await snapshot(page, 'go-fish')).phase, 'bot');
+    await page.clock.runFor(3000);
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:go-fish'))?.snapshot;
+      return state && (state.phase === 'player' || state.phase === 'roundOver');
+    }, null, { timeout: 5000 });
+    const afterBot = await snapshot(page, 'go-fish');
+    assert.equal(afterBot.phase, 'player');
+    assert.equal(
+      afterBot.playerHand.length + afterBot.botHand.length + afterBot.stock.length +
+        (afterBot.books.player.length + afterBot.books.bot.length) * 4,
+      52,
+      'Go Fish keeps all 52 cards accounted for',
+    );
+  });
+});
+
+test('Old Maid discards drawn pairs, resumes Mia’s turn, and wins with an empty hand', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    await context.addInitScript(() => { Math.random = () => 0; });
+    const pool = makePool();
+    const take = (suit, rank) => pool.take(suit, rank);
+    const playerHand = [take('S', 5), take('H', 7), take('C', 9), take('D', 11)];
+    const botHand = [take('C', 5), take('D', 7), take('S', 9), take('H', 11), take('D', 12)];
+    const fixture = {
+      v: 1,
+      game: 'old-maid',
+      phase: 'player',
+      playerHand,
+      botHand,
+      pairs: { player: 10, bot: 11 },
+      result: null,
+    };
+    await seedGame(context, 'old-maid', fixture);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await openGame(page, 'old-maid');
+    const initial = await snapshot(page, 'old-maid');
+    await page.getByRole('button', { name: /Pick card 1 of 5/ }).tap();
+    const drawn = await changedSnapshot(page, 'old-maid', initial);
+    assert.equal(drawn.pairs.player, 11);
+    assert.equal(drawn.playerHand.length, 3);
+    assert.equal(drawn.botHand.length, 4);
+    assert.equal(drawn.phase, 'bot');
+
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    assert.equal((await snapshot(page, 'old-maid')).phase, 'bot');
+    await page.clock.runFor(2500);
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:old-maid'))?.snapshot;
+      return state?.phase === 'player' || state?.phase === 'roundOver';
+    }, null, { timeout: 5000 });
+    const afterBot = await snapshot(page, 'old-maid');
+    assert.equal(afterBot.phase, 'player');
+    assert.equal(afterBot.pairs.bot, 12);
+    assert.equal(afterBot.playerHand.length, 2);
+    assert.equal(afterBot.botHand.length, 3);
+
+    const winPool = makePool();
+    const winTake = (suit, rank) => winPool.take(suit, rank);
+    const winHands = [winTake('H', 2)];
+    const winBot = [winTake('S', 2), winTake('C', 3)];
+    const winning = {
+      v: 1,
+      game: 'old-maid',
+      phase: 'player',
+      playerHand: winHands,
+      botHand: winBot,
+      pairs: { player: 12, bot: 12 },
+      result: null,
+    };
+    await page.evaluate((value) => {
+      localStorage.setItem('card-table:game:old-maid', JSON.stringify({ snapshot: value }));
+    }, winning);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: /Pick card 1 of 2/ }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:old-maid'))?.snapshot;
+      return state?.phase === 'roundOver';
+    });
+    const won = await snapshot(page, 'old-maid');
+    assert.equal(won.result.winner, 'player');
+    assert.equal(won.playerHand.length, 0);
+    assert.equal(won.botHand.length, 1);
+    assert.equal(won.pairs.player, 13);
+    assert.match(won.result.headline, /You win/i);
+    await page.reload();
+    await page.getByRole('heading', { name: /You win/i }).waitFor({ timeout: 5000 });
+  });
+});
+
+test('War flips cards, resolves ties as war, undoes, and ends when one pile is empty', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const pool = makePool();
+    const take = (suit, rank) => pool.take(suit, rank);
+    const playerTop = take('S', 10);
+    const botTop = take('H', 9);
+    const rest = pool.rest();
+    const playerDeck = [...rest.slice(0, 25), playerTop];
+    const botDeck = [...rest.slice(25), botTop];
+    const fixture = {
+      v: 1,
+      game: 'war',
+      phase: 'ready',
+      playerDeck,
+      botDeck,
+      battle: null,
+      result: null,
+    };
+    assertFullDeck([...playerDeck, ...botDeck], 'War fixture');
+    await seedGame(context, 'war', fixture);
+    await openGame(page, 'war');
+    await page.getByRole('button', { name: 'Flip cards', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:war'))?.snapshot;
+      return state?.battle !== null;
+    });
+    const fought = await snapshot(page, 'war');
+    assert.equal(fought.battle.winner, 'player');
+    assert.equal(fought.battle.war, false);
+    assert.equal(fought.battle.playerCards[0].id, playerTop.id);
+    assert.equal(fought.battle.botCards[0].id, botTop.id);
+    assert.equal(fought.playerDeck.length, 27);
+    assert.equal(fought.botDeck.length, 25);
+    assert.equal(fought.phase, 'ready');
+
+    await page.getByRole('button', { name: /Undo/ }).tap();
+    const undone = await changedSnapshot(page, 'war', fought);
+    assert.equal(undone.battle, null);
+    assert.equal(undone.playerDeck.length, 26);
+    assert.equal(undone.botDeck.length, 26);
+
+    await page.getByRole('button', { name: 'Flip cards', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:war'))?.snapshot;
+      return state?.battle !== null;
+    });
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    assert.equal((await snapshot(page, 'war')).battle.playerCards[0].id, playerTop.id);
+
+    const warPool = makePool();
+    const warTake = (suit, rank) => warPool.take(suit, rank);
+    const p1 = warTake('S', 10);
+    const b1 = warTake('H', 10);
+    const p2 = warTake('C', 9);
+    const b2 = warTake('D', 8);
+    const warRest = warPool.rest();
+    const warSnapshot = {
+      v: 1,
+      game: 'war',
+      phase: 'ready',
+      playerDeck: [...warRest.slice(0, 24), p2, p1],
+      botDeck: [...warRest.slice(24), b2, b1],
+      battle: null,
+      result: null,
+    };
+    await page.evaluate((value) => {
+      localStorage.setItem('card-table:game:war', JSON.stringify({ snapshot: value }));
+    }, warSnapshot);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Flip cards', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:war'))?.snapshot;
+      return state?.battle?.war === true;
+    });
+    const war = await snapshot(page, 'war');
+    assert.equal(war.battle.winner, 'player');
+    assert.equal(war.battle.playerCards.length, 2);
+    assert.equal(war.battle.botCards.length, 2);
+    assert.equal(war.playerDeck.length, 28);
+    assert.equal(war.botDeck.length, 24);
+
+    const endPool = makePool();
+    const endTake = (suit, rank) => endPool.take(suit, rank);
+    const lone = endTake('H', 2);
+    const ace = endTake('S', 1);
+    const endRest = endPool.rest();
+    const endSnapshot = {
+      v: 1,
+      game: 'war',
+      phase: 'ready',
+      playerDeck: [lone],
+      botDeck: [...endRest, ace],
+      battle: null,
+      result: null,
+    };
+    await page.evaluate((value) => {
+      localStorage.setItem('card-table:game:war', JSON.stringify({ snapshot: value }));
+    }, endSnapshot);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Flip cards', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:war'))?.snapshot;
+      return state?.phase === 'roundOver';
+    });
+    const over = await snapshot(page, 'war');
+    assert.equal(over.result.winner, 'bot');
+    assert.equal(over.playerDeck.length, 0);
+    assert.equal(over.botDeck.length, 52);
+    assert.match(over.result.headline, /Remy wins the war/i);
+    await page.getByRole('button', { name: 'New game', exact: true }).last().waitFor();
   });
 });
 
