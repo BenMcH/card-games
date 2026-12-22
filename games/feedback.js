@@ -2,6 +2,7 @@
 // persistent appearance/sound preferences, and pointer-based card dragging.
 
 const SOUND_KEY = 'card-table:sound';
+const HAPTICS_KEY = 'card-table:haptics';
 const THEME_KEY = 'card-table:theme';
 const THEMES = ['system', 'light', 'dark'];
 const HAPTICS = Object.freeze({
@@ -21,21 +22,24 @@ const SOUND_NOTES = Object.freeze({
   win: [[523, 0.12, 0.035], [659, 0.12, 0.035], [784, 0.16, 0.04]],
 });
 
-function readBoolean(key) {
+function readBoolean(key, fallback = false) {
   try {
     const raw = localStorage.getItem(key);
-    if (raw === null) return false;
+    if (raw === null) return fallback;
     try {
       const parsed = JSON.parse(raw);
       if (typeof parsed === 'boolean') return parsed;
     } catch { /* fall through to text values */ }
-    return raw === 'on' || raw === 'true' || raw === '1';
+    if (raw === 'on' || raw === 'true' || raw === '1') return true;
+    if (raw === 'off' || raw === 'false' || raw === '0') return false;
+    return fallback;
   } catch {
-    return false;
+    return fallback;
   }
 }
 
 let soundEnabled = readBoolean(SOUND_KEY);
+let hapticsEnabled = readBoolean(HAPTICS_KEY, true);
 let audioContext = null;
 
 function getAudio() {
@@ -81,6 +85,7 @@ function playSound(kind) {
 }
 
 export function haptic(kind) {
+  if (!hapticsEnabled) return;
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
   const pattern = HAPTICS[kind];
   if (!pattern) return;
@@ -119,6 +124,27 @@ export function initSoundControl(button) {
     paint();
     if (next) feedback('toggle');
     else haptic('toggle');
+  });
+}
+
+function setHapticsEnabled(enabled) {
+  hapticsEnabled = enabled;
+  try {
+    localStorage.setItem(HAPTICS_KEY, JSON.stringify(hapticsEnabled));
+  } catch { /* the toggle still works for this visit */ }
+}
+
+export function initHapticsControl(button) {
+  if (!button) return;
+  const paint = () => {
+    button.setAttribute('aria-pressed', String(hapticsEnabled));
+  };
+  paint();
+  button.addEventListener('click', () => {
+    const next = !hapticsEnabled;
+    setHapticsEnabled(next);
+    paint();
+    if (next) haptic('toggle');
   });
 }
 

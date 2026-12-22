@@ -122,7 +122,8 @@ a { color: inherit; }
 .header-action:hover, .theme-select:hover { background: var(--control); }
 .theme-picker { display: flex; }
 .theme-select { padding: 0 8px; cursor: pointer; }
-.sound-toggle[aria-pressed="true"] { border-color: var(--field-active-line); background: var(--field-active); }
+.sound-toggle[aria-pressed="true"],
+.haptics-toggle[aria-pressed="true"] { border-color: var(--field-active-line); background: var(--field-active); }
 .sound-icon { position: relative; width: 18px; height: 16px; }
 .sound-icon::before {
   content: '';
@@ -147,6 +148,30 @@ a { color: inherit; }
   box-shadow: 0 1px var(--surface);
   transform: rotate(-45deg);
 }
+.haptics-icon { position: relative; width: 18px; height: 16px; }
+.haptics-icon::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 1px;
+  width: 6px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+}
+.haptics-icon::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 4px;
+  bottom: 4px;
+  border-left: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  border-radius: 45%;
+  opacity: .9;
+}
+.haptics-toggle[aria-pressed="false"] .haptics-icon::after { opacity: .25; }
 
 .hero {
   position: relative;
@@ -480,7 +505,8 @@ html.is-card-dragging body { cursor: grabbing; user-select: none; -webkit-user-s
   .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
-  .header-inner { min-height: 62px; }
+  .header-inner { min-height: 62px; flex-wrap: wrap; padding-block: 7px; row-gap: 6px; }
+  .header-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
   .brand { gap: 7px; font-size: 22px; }
   .brand-mark { width: 27px; height: 31px; }
   .header-actions, .preferences { gap: 5px; }

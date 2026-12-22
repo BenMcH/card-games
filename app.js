@@ -1,8 +1,10 @@
-import { initSoundControl, initThemeControl } from './games/feedback.js?v=5';
+import { initSoundControl, initHapticsControl, initThemeControl } from './games/feedback.js?v=6';
 
-const classics = () => import('./games/classics.js?v=5');
-const patience = () => import('./games/patience.js?v=5');
-const bots = () => import('./games/bots.js?v=5');
+const classics = () => import('./games/classics.js?v=6');
+const patience = () => import('./games/patience.js?v=6');
+const bots = () => import('./games/bots.js?v=6');
+const trash = () => import('./games/trash.js?v=6');
+const rummyRelay = () => import('./games/rummy-relay.js?v=6');
 
 const games = [
   { id: 'klondike', name: 'Solitaire', style: 'fern', symbol: '♠', rank: 'K', tag: 'Klondike',
@@ -20,7 +22,11 @@ const games = [
   { id: 'hearts', name: 'Hearts', style: 'plum', symbol: '♥', rank: 'Q', tag: '3 computer opponents', bot: true,
     description: 'Keep your score low and watch out for the queen of spades.', module: bots, mount: 'mountHearts', rules: 'heartsRules' },
   { id: 'gin', name: 'Gin Rummy', style: 'ink', symbol: '♣', rank: 'J', tag: '1 computer opponent', bot: true,
-    description: 'Make sets and runs, then knock before your opponent.', module: () => import('./games/gin.js?v=5'), mount: 'mountGin', rules: 'ginRules' },
+    description: 'Make sets and runs, then knock before your opponent.', module: () => import('./games/gin.js?v=6'), mount: 'mountGin', rules: 'ginRules' },
+  { id: 'trash', name: 'Trash', style: 'fern', symbol: '♠', rank: 'A', tag: '1 computer opponent', bot: true,
+    description: 'Fill your Ace-to-Ten layout, then shrink it hand by hand.', module: trash, mount: 'mountTrash', rules: 'trashRules' },
+  { id: 'rummy-relay', name: 'Rummy Relay', style: 'plum', symbol: '♦', rank: '8', tag: '1 computer opponent', bot: true,
+    description: 'Draw, claim an open contract, and race to three.', module: rummyRelay, mount: 'mountRummyRelay', rules: 'rummyRelayRules' },
 ];
 
 const main = document.querySelector('#main');
@@ -29,6 +35,7 @@ const dialogTitle = document.querySelector('#dialog-title');
 const dialogBody = document.querySelector('#dialog-body');
 const installButton = document.querySelector('#install');
 initSoundControl(document.querySelector('#sound-toggle'));
+initHapticsControl(document.querySelector('#haptics-toggle'));
 initThemeControl(document.querySelector('#theme-select'));
 let installPrompt;
 let filter = 'all';
@@ -115,7 +122,7 @@ function lobby() {
     <section class="hero" aria-labelledby="home-heading">
       <div class="hero-copy">
         <h1 id="home-heading">Pull up a chair.</h1>
-        <p>Eight classic card games to play on your own or against the computer.</p>
+        <p>Ten card games to play on your own or against the computer.</p>
         <a class="primary hero-button" href="#/${recent?.id ?? 'klondike'}">${recent ? `Resume ${recent.name}` : 'Play Solitaire'} <span aria-hidden="true">→</span></a>
       </div>
       <img class="hero-art" src="./assets/card-table.webp" alt="" width="1140" height="760" fetchpriority="high">

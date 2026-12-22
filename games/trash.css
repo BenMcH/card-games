@@ -1,0 +1,395 @@
+/* Trash (Garbage) — all selectors are namespaced under .trash. */
+
+.trash {
+  --trash-cream: #fff6e2;
+  --trash-gold: #efd499;
+  --trash-panel: #1b3329;
+  --trash-line: #ffffff26;
+  --trash-muted: #cbdcd0;
+  --trash-card-w: clamp(46px, 8.4vw, 64px);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--trash-cream);
+}
+.trash:focus { outline: none; }
+.trash *,
+.trash *::before,
+.trash *::after { box-sizing: border-box; }
+.trash button {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.trash .playing-card:disabled { opacity: 1; }
+
+/* Panels */
+.trash-player,
+.trash-center {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--trash-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #213d31cc, #1a3128cc);
+}
+.trash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 10px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.trash-who {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+.trash-name {
+  font: 500 1.12rem/1.1 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.02em;
+}
+.trash-tag {
+  padding: 2px 7px;
+  border: 1px solid var(--trash-line);
+  border-radius: 999px;
+  color: var(--trash-muted);
+  font-size: .64rem;
+  font-weight: 750;
+  letter-spacing: .08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.trash-grid-count {
+  color: var(--trash-muted);
+  font-size: .72rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+/* Layout grids */
+.trash-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(4px, 1.3vw, 10px);
+  width: 100%;
+  max-width: 470px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.trash-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  border-radius: 7px;
+}
+.trash-slot > .playing-card {
+  width: 100%;
+  min-width: 0;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.trash-slot-label {
+  color: var(--trash-muted);
+  font-size: .62rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.trash-slot.is-target > .playing-card,
+.trash .playing-card.is-playable {
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--trash-gold), 0 3px 7px #0b1a1459;
+}
+.trash-slot.is-target > .playing-card:hover {
+  transform: translateY(-2px);
+}
+.trash-slot.is-target > .playing-card.is-hint,
+.trash .playing-card.is-hint,
+.trash .trash-pile.is-hint .playing-card,
+.trash .trash-tray.is-hint .playing-card,
+.trash .trash-btn.is-hint {
+  outline: 3px solid #ffb86b;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(255, 184, 107, .24), 0 4px 10px rgba(8, 20, 15, .4);
+  animation: trash-hint-pulse 1.4s ease-in-out infinite;
+}
+@keyframes trash-hint-pulse {
+  50% { box-shadow: 0 0 0 8px rgba(255, 184, 107, .08), 0 4px 10px rgba(8, 20, 15, .4); }
+}
+.trash .playing-card.trash-wild-card {
+  outline: 2px solid #f0c86d;
+  outline-offset: -1px;
+}
+
+/* Center: stock, held card, discard */
+.trash-center {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  min-width: 0;
+  padding: 10px;
+  background: #183027cc;
+}
+.trash-pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  border-radius: 9px;
+}
+.trash-pile-stack {
+  display: inline-flex;
+  line-height: 0;
+  border-radius: 7px;
+}
+.trash-pile .playing-card { width: var(--trash-card-w); }
+.trash-pile .playing-card.card-back {
+  box-shadow: 2px 2px 0 #13261f, 4px 4px 0 #0d1d17, 0 2px 3px #10251c45;
+}
+.trash-pile .playing-card:not(.card-back):not(:disabled) {
+  box-shadow: 2px 2px 0 #e2d6bd, 4px 4px 0 #c6b99f, 0 2px 3px #10251c45;
+}
+.trash-pile .playing-card:not(:disabled):hover { transform: translateY(-3px); }
+.trash-pile-label {
+  color: var(--trash-muted);
+  font-size: .66rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.trash-empty {
+  display: grid;
+  place-items: center;
+  width: var(--trash-card-w);
+  aspect-ratio: 5 / 7;
+  border: 1px dashed #92a99b;
+  border-radius: clamp(4px, 1vw, 7px);
+  background: #10231b4d;
+  color: #b9cdbf;
+  font-size: 1rem;
+  line-height: 1;
+}
+.trash-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px;
+  text-align: center;
+}
+.trash-turn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--trash-gold);
+  color: #24301f;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .05em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.trash-turn-badge.is-bot {
+  background: #3a5c4c;
+  color: #f4ecd8;
+}
+.trash-tray {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 10px;
+  line-height: 0;
+}
+.trash-tray .trash-active-card {
+  width: clamp(48px, 10vw, 62px);
+  transition: transform .12s ease;
+  box-shadow: 0 0 0 2px var(--trash-gold), 0 4px 9px #0b1a1466;
+}
+.trash-tray .trash-active-card:not(:disabled):hover { transform: translateY(-2px); }
+.trash-prompt {
+  max-width: 30ch;
+  margin: 0;
+  color: var(--trash-cream);
+  font-size: .78rem;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+.trash-note {
+  max-width: 30ch;
+  margin: 0;
+  color: var(--trash-muted);
+  font-size: .72rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.trash-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #ffffff40;
+  border-radius: 9px;
+  background: #345344;
+  color: #fff8e8;
+  font-weight: 700;
+  font-size: .82rem;
+  line-height: 1.15;
+  text-align: center;
+}
+.trash-btn:hover { background: #476957; }
+.trash-btn:active { transform: translateY(1px); }
+.trash-btn.is-primary {
+  border-color: transparent;
+  background: var(--trash-gold);
+  color: #26301f;
+}
+.trash-btn.is-primary:hover { background: #f7e3b4; }
+.trash-btn:disabled { opacity: .5; }
+
+/* Result panel */
+.trash-result {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #d8c79f;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fbf1db, #ecd9b0);
+  box-shadow: inset 0 0 0 1px #ffffff66;
+  color: #172b23;
+}
+.trash-result.is-win { border-left: 6px solid #2f7a57; }
+.trash-result.is-loss { border-left: 6px solid #a4472f; }
+.trash-result-headline {
+  margin: 0;
+  font: 500 clamp(1.25rem, 3vw, 1.55rem)/1.15 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.02em;
+}
+.trash-result-line {
+  margin: 0;
+  color: #33443b;
+  font-size: .84rem;
+  line-height: 1.4;
+}
+.trash-result-action {
+  justify-self: start;
+  min-height: 48px;
+  margin-top: 4px;
+  padding-inline: 20px;
+  border-color: #203c31;
+  background: #203c31;
+  color: #fff6e2;
+}
+.trash-result .trash-result-action:hover { background: #2d5142; }
+.trash-result :focus-visible {
+  outline: 3px solid #ab471d;
+  outline-offset: 3px;
+}
+
+/* Focus styles on the green table */
+.trash .playing-card:focus-visible {
+  outline: 3px solid #ffb347;
+  outline-offset: 3px;
+  z-index: 2;
+}
+.trash .trash-btn:focus-visible {
+  outline: 3px solid #ffe7ad;
+  outline-offset: 2px;
+}
+
+@media (max-width: 620px) {
+  .trash {
+    --trash-card-w: clamp(44px, 12.6vw, 56px);
+    gap: 8px;
+  }
+  .trash-player,
+  .trash-center {
+    padding: 8px 8px;
+    border-radius: 11px;
+  }
+  .trash-center { gap: 6px; padding: 8px 6px; }
+  .trash-head { margin-bottom: 6px; }
+  .trash-name { font-size: 1.02rem; }
+  .trash-grid-count { font-size: .68rem; }
+  .trash-prompt { font-size: .74rem; }
+  .trash-note { font-size: .69rem; }
+  .trash-slot-label { font-size: .57rem; }
+  .trash-pile-label { font-size: .61rem; }
+  .trash-turn-badge { font-size: .63rem; padding: 2px 8px; }
+  .trash-result { padding: 10px 11px; }
+  .trash-result-action { justify-self: stretch; }
+}
+
+@media (max-width: 360px) {
+  .trash-grid { gap: 3px; }
+  .trash-center { gap: 4px; }
+  .trash-btn { padding-inline: 10px; font-size: .78rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trash *,
+  .trash *::before,
+  .trash *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Dark theme */
+html[data-theme="dark"] .trash {
+  --trash-cream: #f3ead8;
+  --trash-gold: #efd499;
+  --trash-panel: #12241c;
+  --trash-line: rgba(243, 234, 216, .16);
+  --trash-muted: #b9cdbf;
+}
+html[data-theme="dark"] .trash-player,
+html[data-theme="dark"] .trash-you {
+  background: linear-gradient(180deg, #1b352a, #13261e);
+}
+html[data-theme="dark"] .trash-center { background: #102019; }
+html[data-theme="dark"] .trash-result {
+  border-color: #3b5548;
+  background: linear-gradient(135deg, #1a3025, #14261e);
+  box-shadow: inset 0 0 0 1px #ffffff12;
+  color: #f3ead8;
+}
+html[data-theme="dark"] .trash-result-line { color: #d2e2d7; }
+html[data-theme="dark"] .trash-result .trash-result-action {
+  border-color: #efd499;
+  background: #efd499;
+  color: #232b1c;
+}
+html[data-theme="dark"] .trash-result .trash-result-action:hover { background: #f7e3b4; }
+html[data-theme="dark"] .trash-result :focus-visible { outline-color: #ffda86; }
+html[data-theme="dark"] .trash-empty { color: #b9cdbf; border-color: #7e9b88; }
+html[data-theme="dark"] .trash-btn { background: #244334; border-color: rgba(243, 234, 216, .28); }
+html[data-theme="dark"] .trash-btn:hover { background: #305544; }
+html[data-theme="dark"] .trash-btn.is-primary { background: var(--trash-gold); color: #232b1c; }
+html[data-theme="dark"] .trash-hand .playing-card:not(:disabled),
+html[data-theme="dark"] .trash-slot .playing-card:not(:disabled),
+html[data-theme="dark"] .trash-pile .playing-card:not(:disabled) { touch-action: none; }

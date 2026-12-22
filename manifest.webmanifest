@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Card Table",
   "short_name": "Card Table",
-  "description": "Eight ad-free classic card games, including solitaire and computer opponents.",
+  "description": "Ten ad-free card games, including solitaire, Trash, Gin Rummy, Rummy Relay, and computer opponents.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

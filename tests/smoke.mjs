@@ -20,6 +20,8 @@ const games = {
   'crazy-eights': 'Crazy Eights',
   hearts: 'Hearts',
   gin: 'Gin Rummy',
+  trash: 'Trash',
+  'rummy-relay': 'Rummy Relay',
 };
 const prefix = '/card-games/';
 const mime = {
@@ -118,6 +120,8 @@ async function snapshot(page, slug) {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key))?.snapshot, `card-table:game:${slug}`);
 }
 
+const snapshot0 = (page) => snapshot(page, page.url().split('#/')[1]);
+
 async function changedSnapshot(page, slug, before) {
   const key = `card-table:game:${slug}`;
   const saved = await page.waitForFunction(({ key, before }) => {
@@ -132,6 +136,95 @@ async function boardSignature(page) {
     label: button.getAttribute('aria-label') || button.innerText.trim(),
     disabled: button.disabled,
   })));
+}
+
+function makeDeck() {
+  return ['S', 'H', 'D', 'C'].flatMap((suit) =>
+    Array.from({ length: 13 }, (_, index) => ({ id: `0-${suit}-${index + 1}`, rank: index + 1, suit })));
+}
+
+function makePool() {
+  const cards = makeDeck();
+  return {
+    take(suit, rank) {
+      const index = cards.findIndex((card) => card.suit === suit && card.rank === rank);
+      assert.ok(index >= 0, `Fixture card ${suit}-${rank} is available once`);
+      return cards.splice(index, 1)[0];
+    },
+    rest() {
+      return cards.slice();
+    },
+  };
+}
+
+function assertFullDeck(cards, label) {
+  assert.equal(cards.length, 52, `${label}: 52 cards`);
+  assert.equal(new Set(cards.map((card) => card.id)).size, 52, `${label}: unique ids`);
+  assert.equal(new Set(cards.map((card) => `${card.suit}-${card.rank}`)).size, 52, `${label}: unique faces`);
+}
+
+function trashFixture({ wins = { player: 0, bot: 0 }, playerSlots, botSlots, stockTop = [], discard = [], restToDiscard = false, active = null, phase = 'draw', turn = 'player', starter = 'player', passes = 0, result = null }) {
+  const pool = makePool();
+  const layout = (specs) => specs.map((spec) => {
+    if (Array.isArray(spec)) return { card: pool.take(spec[0], spec[1]), faceUp: false };
+    return { card: pool.take(spec.card[0], spec.card[1]), faceUp: Boolean(spec.faceUp) };
+  });
+  const playerLayout = layout(playerSlots);
+  const botLayout = layout(botSlots);
+  const discardCards = discard.map(([suit, rank]) => pool.take(suit, rank));
+  const top = stockTop.map(([suit, rank]) => pool.take(suit, rank));
+  const rest = pool.rest();
+  const stock = restToDiscard ? top : [...rest, ...top];
+  const discardPile = restToDiscard ? [...rest, ...discardCards] : discardCards;
+  return {
+    v: 1,
+    game: 'trash',
+    round: wins.player + wins.bot + 1,
+    starter,
+    turn,
+    phase,
+    wins,
+    layouts: { player: playerLayout, bot: botLayout },
+    stock,
+    discard: discardPile,
+    active,
+    activeFrom: active ? 'stock' : null,
+    passes,
+    result,
+  };
+}
+
+function rummyFixture({ round = 1, starter = 'player', turn = 'player', phase = 'draw', playerCards, botCards, discardCard, stockTop = [], takenId = null, drawnId = null, contracts = {}, tiebreak = false, result = null }) {
+  const pool = makePool();
+  const playerHand = playerCards.map(([suit, rank]) => pool.take(suit, rank));
+  const botHand = botCards.map(([suit, rank]) => pool.take(suit, rank));
+  const discard = discardCard ? [pool.take(discardCard[0], discardCard[1])] : [];
+  const top = stockTop.map(([suit, rank]) => pool.take(suit, rank));
+  const stock = [...pool.rest(), ...top];
+  const ids = ['stair', 'pairs', 'triple', 'flush'];
+  return {
+    v: 1,
+    game: 'rummy-relay',
+    round,
+    starter,
+    turn,
+    phase,
+    playerHand,
+    botHand,
+    stock,
+    discard,
+    takenId,
+    drawnId,
+    contracts: ids.map((id) => ({ id, ownedBy: contracts[id] ?? null })),
+    tiebreak,
+    result,
+  };
+}
+
+async function seedGame(context, slug, snapshot) {
+  await context.addInitScript(({ key, snapshot }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ snapshot }));
+  }, { key: `card-table:game:${slug}`, snapshot });
 }
 
 async function seeRules(page) {
@@ -175,7 +268,7 @@ test('the catalog filters and opens a game with the keyboard', async () => {
     await catalog.getByRole('button', { name: 'Solitaire', exact: true }).press('Enter');
     assert.equal(await links.count(), 5);
     await catalog.getByRole('button', { name: 'Play a bot' }).press('Enter');
-    assert.equal(await links.count(), 3);
+    assert.equal(await links.count(), 5);
     await links.filter({ hasText: 'Crazy Eights' }).press('Enter');
     await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
     assert.equal(new URL(page.url()).hash, '#/crazy-eights');
@@ -449,6 +542,506 @@ test('Gin Rummy scores a gin with a 25-point bonus and no layoffs', async () => 
     assert.deepEqual(scored.scores, { player: 84, bot: 0 });
     await page.reload();
     await page.getByRole('heading', { name: /win the round for 84 points/i }).waitFor();
+  });
+});
+
+test('Trash chains Ace-to-Ten placements, moves a wild Jack, and resumes a saved turn', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const playerSlots = [
+      ['C', 2], ['H', 11], ['C', 12],
+      ['C', 4], ['C', 5], ['C', 6], ['C', 7], ['C', 8], ['C', 9], ['C', 10],
+    ];
+    const botSlots = [[2], [3], [4], [5], [6], [7], [8], [9], [10], [12]].map(([rank]) => ['H', rank]);
+    const snapshot = trashFixture({
+      playerSlots,
+      botSlots,
+      stockTop: [['S', 1]],
+    });
+    const allFixtureCards = [
+      ...snapshot.layouts.player.map((slot) => slot.card),
+      ...snapshot.layouts.bot.map((slot) => slot.card),
+      ...snapshot.stock,
+      ...snapshot.discard,
+    ];
+    assertFullDeck(allFixtureCards, 'Trash fixture');
+    await seedGame(context, 'trash', snapshot);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await openGame(page, 'trash');
+
+    const initial = await snapshot0(page);
+    assert.equal(initial.phase, 'draw');
+    assert.equal(initial.stock.length, 32);
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    const drawn = await changedSnapshot(page, 'trash', initial);
+    assert.equal(drawn.phase, 'active');
+    assert.equal(drawn.active.id, '0-S-1');
+    assert.equal(drawn.stock.length, 31);
+
+    await page.locator('#game-board [data-action="active-card"]').tap();
+    const acePlaced = await changedSnapshot(page, 'trash', drawn);
+    assert.equal(acePlaced.layouts.player[0].card.id, '0-S-1');
+    assert.equal(acePlaced.layouts.player[0].faceUp, true);
+    assert.equal(acePlaced.active.id, '0-C-2');
+
+    await page.locator('#game-board [data-action="active-card"]').tap();
+    const twoPlaced = await changedSnapshot(page, 'trash', acePlaced);
+    assert.equal(twoPlaced.layouts.player[1].card.id, '0-C-2');
+    assert.equal(twoPlaced.layouts.player[1].faceUp, true);
+    assert.equal(twoPlaced.active.id, '0-H-11');
+
+    // The displaced Jack is wild and can be dragged onto any face-down slot.
+    const jackCard = page.locator('#game-board [data-action="active-card"]');
+    const targetSlot = page.locator('#game-board .trash-slot[data-slot="2"] .playing-card');
+    await targetSlot.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    const from = await jackCard.boundingBox();
+    const to = await targetSlot.boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 4 });
+    await page.locator('.card-drag-ghost').waitFor();
+    await page.mouse.up();
+    const jackPlaced = await changedSnapshot(page, 'trash', twoPlaced);
+    assert.equal(jackPlaced.layouts.player[2].card.id, '0-H-11');
+    assert.equal(jackPlaced.layouts.player[2].faceUp, true);
+    assert.equal(jackPlaced.active.id, '0-C-12');
+    assert.match(await page.locator('#game-status').innerText(), /No legal spot for Q/i);
+
+    await page.reload();
+    await page.locator('#game-board [data-action="active-card"]').waitFor({ timeout: 5000 });
+    const restored = await snapshot0(page);
+    assert.equal(restored.phase, 'active');
+    assert.equal(restored.active.id, '0-C-12');
+    assert.equal(restored.layouts.player[2].card.id, '0-H-11');
+    await page.getByRole('button', { name: /Discard .*Queen of clubs to end your turn/i }).tap();
+    const discarded = await changedSnapshot(page, 'trash', restored);
+    assert.equal(discarded.phase, 'draw');
+    assert.equal(discarded.turn, 'bot');
+    assert.equal(discarded.discard.at(-1).id, '0-C-12');
+    assert.equal(discarded.active, null);
+
+    // Reloading during a bot turn resumes the opponent's turn.
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    assert.equal((await snapshot0(page)).turn, 'bot');
+    await page.clock.runFor(9000);
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:trash'))?.snapshot;
+      return state && (state.turn === 'player' || state.phase === 'handOver' || state.phase === 'matchOver');
+    });
+    const afterBot = await snapshot0(page);
+    const cards = [
+      ...afterBot.layouts.player.map((slot) => slot.card),
+      ...afterBot.layouts.bot.map((slot) => slot.card),
+      ...afterBot.stock,
+      ...afterBot.discard,
+      ...(afterBot.active ? [afterBot.active] : []),
+    ];
+    assertFullDeck(cards, 'Trash after bot turn');
+  });
+});
+
+test('Trash shrinks the winner grid and deals the next hand from the new size', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const playerSlots = [1, 2, 3, 4, 5, 6, 7, 8].map((rank) => ({ card: ['S', rank], faceUp: true }));
+    playerSlots.push(['C', 13]);
+    const botSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rank) => ['H', rank]);
+    const snapshot = trashFixture({
+      wins: { player: 1, bot: 0 },
+      playerSlots,
+      botSlots,
+      stockTop: [['D', 9]],
+    });
+    await seedGame(context, 'trash', snapshot);
+    await openGame(page, 'trash');
+    const initial = await snapshot0(page);
+    assert.equal(initial.layouts.player.length, 9);
+    assert.equal(initial.layouts.bot.length, 10);
+
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    await changedSnapshot(page, 'trash', initial);
+    await page.locator('#game-board [data-action="active-card"]').tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:trash'))?.snapshot;
+      return state?.phase === 'handOver';
+    });
+    const won = await snapshot0(page);
+    assert.equal(won.result.kind, 'hand');
+    assert.equal(won.result.winner, 'player');
+    assert.equal(won.wins.player, 1);
+    assert.equal(won.active, null);
+    assert.equal(won.discard.at(-1).id, '0-C-13');
+    assert.match(won.result.lines.join(' '), /you 8 spots/i);
+    assert.match(won.result.lines.join(' '), /Nell 10 spots/i);
+
+    await page.getByRole('button', { name: 'Next hand' }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:trash'))?.snapshot;
+      return state?.phase === 'draw' && state?.wins.player === 2;
+    });
+    const next = await snapshot0(page);
+    assert.equal(next.round, 3);
+    assert.equal(next.layouts.player.length, 8);
+    assert.equal(next.layouts.bot.length, 10);
+    assert.equal(next.turn, 'player');
+    assert.equal(next.starter, 'player');
+    assert.equal(next.stock.length, 34);
+    assert.equal(next.discard.length, 0);
+    assertFullDeck([
+      ...next.layouts.player.map((slot) => slot.card),
+      ...next.layouts.bot.map((slot) => slot.card),
+      ...next.stock,
+      ...next.discard,
+    ], 'Trash next hand');
+  });
+});
+
+test('Trash completes the match from a one-spot layout and saves the result', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const snapshot = trashFixture({
+      wins: { player: 9, bot: 8 },
+      playerSlots: [['C', 13]],
+      botSlots: [['H', 2], ['H', 3]],
+      stockTop: [['D', 1]],
+    });
+    await seedGame(context, 'trash', snapshot);
+    await openGame(page, 'trash');
+    const initial = await snapshot0(page);
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    await changedSnapshot(page, 'trash', initial);
+    await page.locator('#game-board [data-action="active-card"]').tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:trash'))?.snapshot;
+      return state?.phase === 'matchOver';
+    });
+    const done = await snapshot0(page);
+    assert.equal(done.result.kind, 'match');
+    assert.equal(done.result.winner, 'player');
+    assert.match(done.result.headline, /You win the match/i);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('card-table:game:trash')).won), true);
+    await page.reload();
+    await page.getByRole('heading', { name: /You win the match/i }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'New match' }).waitFor();
+  });
+});
+
+test('Trash reshuffles the discard pile except its top card when the stock is empty', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const playerSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rank) => ['C', rank]);
+    const botSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rank) => ['H', rank]);
+    const snapshot = trashFixture({
+      playerSlots,
+      botSlots,
+      stockTop: [],
+      discard: [['D', 12], ['D', 13], ['C', 11]],
+      restToDiscard: true,
+    });
+    assert.equal(snapshot.stock.length, 0);
+    assert.equal(snapshot.discard.length, 32);
+    assert.equal(snapshot.discard.at(-1).id, '0-C-11');
+    await seedGame(context, 'trash', snapshot);
+    await openGame(page, 'trash');
+    const initial = await snapshot0(page);
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    const drawn = await changedSnapshot(page, 'trash', initial);
+    assert.equal(drawn.discard.length, 1);
+    assert.equal(drawn.discard[0].id, '0-C-11');
+    assert.equal(drawn.stock.length, 30);
+    assert.ok(drawn.active);
+    assert.equal(drawn.phase, 'active');
+    assertFullDeck([
+      ...drawn.layouts.player.map((slot) => slot.card),
+      ...drawn.layouts.bot.map((slot) => slot.card),
+      ...drawn.stock,
+      ...drawn.discard,
+      drawn.active,
+    ], 'Trash reshuffled stock');
+  });
+});
+
+test('Rummy Relay contract matching covers all four contracts and ace rules', async () => {
+  await withPage({ width: 390, height: 844 }, async (page) => {
+    await page.goto(base);
+    await page.locator('h1').waitFor({ timeout: 5000 });
+    const matches = await page.evaluate(async () => {
+      const mod = await import('./games/rummy-relay.js?v=6');
+      const card = (suit, rank) => ({ id: `test-${suit}-${rank}`, rank, suit });
+      const hand = (...specs) => specs.map(([suit, rank]) => card(suit, rank));
+      return {
+        lowStair: Boolean(mod.findContract('stair', hand(['S', 1], ['S', 2], ['S', 3]))),
+        highStair: Boolean(mod.findContract('stair', hand(['H', 12], ['H', 13], ['H', 1]))),
+        wrapStairRejected: !mod.findContract('stair', hand(['H', 13], ['H', 1], ['H', 2])),
+        offSuitStairRejected: !mod.findContract('stair', hand(['S', 1], ['S', 2], ['H', 3])),
+        pairs: Boolean(mod.findContract('pairs', hand(['S', 4], ['H', 4], ['C', 9], ['D', 9]))),
+        sameRankPairsRejected: !mod.findContract('pairs', hand(['S', 4], ['H', 4], ['C', 4], ['D', 4])),
+        triple: Boolean(mod.findContract('triple', hand(['S', 7], ['H', 7], ['D', 7], ['C', 2], ['S', 2]))),
+        tripleNeedsPair: !mod.findContract('triple', hand(['S', 7], ['H', 7], ['D', 7], ['C', 2], ['S', 3])),
+        flush: Boolean(mod.findContract('flush', hand(['C', 1], ['C', 4], ['C', 8], ['C', 11], ['C', 13]))),
+        shortFlushRejected: !mod.findContract('flush', hand(['C', 1], ['C', 4], ['C', 8], ['C', 11])),
+      };
+    });
+    assert.deepEqual(matches, {
+      lowStair: true,
+      highStair: true,
+      wrapStairRejected: true,
+      offSuitStairRejected: true,
+      pairs: true,
+      sameRankPairsRejected: true,
+      triple: true,
+      tripleNeedsPair: true,
+      flush: true,
+      shortFlushRejected: true,
+    });
+  });
+});
+
+test('Rummy Relay claims a contract, undoes, saves, and deals again', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const snapshot = rummyFixture({
+      playerCards: [['S', 3], ['S', 4], ['S', 5], ['H', 2], ['D', 7], ['C', 9], ['H', 12], ['D', 13]],
+      botCards: [['C', 2], ['C', 3], ['C', 4], ['C', 5], ['C', 6], ['C', 7], ['C', 8], ['D', 9]],
+      discardCard: ['D', 10],
+      stockTop: [['H', 1]],
+    });
+    await seedGame(context, 'rummy-relay', snapshot);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await openGame(page, 'rummy-relay');
+
+    const initial = await snapshot0(page);
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    const drawn = await changedSnapshot(page, 'rummy-relay', initial);
+    assert.equal(drawn.phase, 'act');
+    assert.equal(drawn.playerHand.length, 9);
+    assert.equal(drawn.drawnId, '0-H-1');
+    await page.getByRole('button', { name: /^Claim Suited Stair/i }).tap();
+    const claimed = await changedSnapshot(page, 'rummy-relay', drawn);
+    assert.equal(claimed.phase, 'dealOver');
+    assert.equal(claimed.result.contractId, 'stair');
+    assert.equal(claimed.result.winner, 'player');
+    assert.equal(claimed.contracts.find((item) => item.id === 'stair').ownedBy, 'player');
+    assert.deepEqual(claimed.result.combo.map((card) => card.id).sort(), ['0-S-3', '0-S-4', '0-S-5']);
+    assertFullDeck([...claimed.playerHand, ...claimed.botHand, ...claimed.stock, ...claimed.discard], 'Rummy Relay claimed');
+
+    await page.getByRole('group', { name: 'Game controls' }).getByRole('button', { name: 'Undo' }).tap();
+    const undone = await changedSnapshot(page, 'rummy-relay', claimed);
+    assert.equal(undone.phase, 'act');
+    assert.equal(undone.contracts.find((item) => item.id === 'stair').ownedBy, null);
+    await page.getByRole('button', { name: /^Claim Suited Stair/i }).tap();
+    const reclaimed = await changedSnapshot(page, 'rummy-relay', undone);
+    assert.equal(reclaimed.phase, 'dealOver');
+
+    await page.reload();
+    await page.getByRole('heading', { name: /You claim Suited Stair/i }).waitFor({ timeout: 5000 });
+    assert.equal((await snapshot0(page)).contracts.find((item) => item.id === 'stair').ownedBy, 'player');
+    await page.getByRole('button', { name: 'Next deal' }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:rummy-relay'))?.snapshot;
+      return state?.round === 2 && state?.phase === 'draw';
+    });
+    const next = await snapshot0(page);
+    assert.equal(next.turn, 'bot');
+    assert.equal(next.starter, 'bot');
+    assert.equal(next.playerHand.length, 8);
+    assert.equal(next.botHand.length, 8);
+    assert.equal(next.stock.length, 35);
+    assert.equal(next.discard.length, 1);
+    assert.equal(next.contracts.find((item) => item.id === 'stair').ownedBy, 'player');
+    assertFullDeck([...next.playerHand, ...next.botHand, ...next.stock, ...next.discard], 'Rummy Relay next deal');
+    await page.clock.runFor(3000);
+    const afterBot = await snapshot0(page);
+    assert.ok(afterBot.turn === 'player' || afterBot.phase === 'dealOver' || afterBot.phase === 'matchOver');
+  });
+});
+
+test('Rummy Relay completes a match when a third contract is claimed', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const snapshot = rummyFixture({
+      round: 3,
+      playerCards: [['S', 7], ['H', 7], ['D', 7], ['C', 9], ['S', 9], ['H', 2], ['D', 4], ['C', 6]],
+      botCards: [['C', 2], ['C', 3], ['C', 4], ['C', 5], ['C', 8], ['D', 8], ['H', 8], ['S', 8]],
+      discardCard: ['H', 5],
+      stockTop: [['C', 11]],
+      contracts: { stair: 'player', pairs: 'player' },
+    });
+    await seedGame(context, 'rummy-relay', snapshot);
+    await openGame(page, 'rummy-relay');
+    const initial = await snapshot0(page);
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    await changedSnapshot(page, 'rummy-relay', initial);
+    await page.getByRole('button', { name: /^Claim Triple & Pair/i }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:rummy-relay'))?.snapshot;
+      return state?.phase === 'matchOver';
+    });
+    const done = await snapshot0(page);
+    assert.equal(done.result.matchWinner, 'player');
+    assert.equal(done.contracts.find((item) => item.id === 'triple').ownedBy, 'player');
+    assert.match(done.result.matchText, /You win the match, 3 contracts to 0/i);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('card-table:game:rummy-relay')).won), true);
+    await page.reload();
+    await page.getByRole('heading', { name: /You claim Triple & Pair/i }).waitFor({ timeout: 5000 });
+    await page.locator('.rr-match-banner').getByText(/You win the match, 3 contracts to 0/i).waitFor();
+    await page.getByRole('button', { name: 'New match' }).waitFor();
+  });
+});
+
+test('Rummy Relay reopens contracts for a sudden-death deal and ends on the first claim', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const flushCombo = [2, 3, 4, 5, 6].map((rank) => ({ id: `0-C-${rank}`, rank, suit: 'C' }));
+    const tieSnapshot = rummyFixture({
+      round: 4,
+      playerCards: [['S', 2], ['S', 6], ['H', 4], ['H', 8], ['C', 10], ['D', 7], ['D', 12], ['S', 9]],
+      botCards: [['C', 2], ['C', 3], ['C', 4], ['C', 5], ['C', 6], ['H', 10], ['H', 13], ['D', 3], ['D', 8]],
+      discardCard: ['C', 12],
+      contracts: { stair: 'player', pairs: 'player', triple: 'bot', flush: 'bot' },
+      phase: 'dealOver',
+      result: {
+        winner: 'bot', contractId: 'flush', combo: flushCombo,
+        headline: 'Remy claims Suit Five and wins the deal.',
+        lines: ['All four contracts are claimed at 2–2. Sudden death is next.'],
+        matchWinner: null, matchText: null, tiebreakNext: true,
+      },
+    });
+    await seedGame(context, 'rummy-relay', tieSnapshot);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await openGame(page, 'rummy-relay');
+    await page.getByRole('button', { name: 'Next deal' }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:rummy-relay'))?.snapshot;
+      return state?.round === 5 && state?.tiebreak === true;
+    });
+    const sudden = await snapshot0(page);
+    assert.ok(sudden.contracts.every((contract) => contract.ownedBy === null));
+    assert.equal(sudden.turn, 'bot');
+    assert.equal(sudden.result, null);
+
+    await page.evaluate(() => {
+      const key = 'card-table:game:rummy-relay';
+      const record = JSON.parse(localStorage.getItem(key));
+      const playerCards = [['S', 3], ['S', 4], ['S', 5], ['H', 2], ['D', 7], ['C', 9], ['H', 12], ['D', 13]];
+      const botCards = [['C', 2], ['C', 3], ['C', 4], ['C', 5], ['C', 6], ['C', 7], ['C', 8], ['D', 9]];
+      const pool = [];
+      for (const suit of ['S', 'H', 'D', 'C']) {
+        for (let rank = 1; rank <= 13; rank++) pool.push({ id: `0-${suit}-${rank}`, rank, suit });
+      }
+      const take = (item) => {
+        const index = pool.findIndex((card) => card.suit === item[0] && card.rank === item[1]);
+        return pool.splice(index, 1)[0];
+      };
+      const playerHand = playerCards.map(take);
+      const botHand = botCards.map(take);
+      const discard = [take(['D', 10])];
+      const top = [take(['H', 1])];
+      record.snapshot = {
+        v: 1, game: 'rummy-relay', round: 5, starter: 'player', turn: 'player', phase: 'draw',
+        playerHand, botHand, stock: [...pool, ...top], discard, takenId: null, drawnId: null,
+        contracts: ['stair', 'pairs', 'triple', 'flush'].map((id) => ({ id, ownedBy: null })),
+        tiebreak: true, result: null,
+      };
+      localStorage.setItem(key, JSON.stringify(record));
+    });
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.clock.runFor(1500);
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    await page.getByRole('button', { name: /^Claim Suited Stair/i }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:rummy-relay'))?.snapshot;
+      return state?.phase === 'matchOver';
+    });
+    const won = await snapshot0(page);
+    assert.equal(won.result.matchWinner, 'player');
+    assert.match(won.result.matchText, /Sudden death/i);
+  });
+});
+
+test('Rummy Relay resumes a mid-turn opponent claim and lets the bot claim an open contract', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const snapshot = rummyFixture({
+      starter: 'bot',
+      turn: 'bot',
+      phase: 'act',
+      playerCards: [['S', 2], ['S', 6], ['H', 4], ['H', 8], ['C', 3], ['C', 10], ['D', 7], ['D', 12]],
+      botCards: [['D', 3], ['D', 4], ['D', 5], ['S', 3], ['S', 9], ['H', 10], ['H', 13], ['C', 7], ['C', 9]],
+      discardCard: ['C', 12],
+      stockTop: [['S', 1]],
+    });
+    await seedGame(context, 'rummy-relay', snapshot);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await openGame(page, 'rummy-relay');
+    assert.equal((await snapshot0(page)).turn, 'bot');
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    assert.equal((await snapshot0(page)).phase, 'act');
+    await page.clock.runFor(1600);
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:rummy-relay'))?.snapshot;
+      return state?.phase === 'dealOver';
+    });
+    const done = await snapshot0(page);
+    assert.equal(done.result.winner, 'bot');
+    assert.equal(done.result.contractId, 'stair');
+    assert.equal(done.contracts.find((item) => item.id === 'stair').ownedBy, 'bot');
+    assertFullDeck([...done.playerHand, ...done.botHand, ...done.stock, ...done.discard], 'Rummy Relay bot claim');
+  });
+});
+
+test('haptics preference defaults on, persists, and gates vibration independently of sound', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    await context.addInitScript(() => {
+      window.__vibrations = [];
+      try {
+        Object.defineProperty(navigator, 'vibrate', {
+          configurable: true,
+          value: (pattern) => { window.__vibrations.push(pattern); return true; },
+        });
+      } catch { /* unsupported browsers can still test the control state */ }
+    });
+    await page.goto(base);
+    await page.locator('h1').waitFor({ timeout: 5000 });
+    const haptics = page.getByRole('button', { name: 'Game haptics' });
+    const sound = page.getByRole('button', { name: 'Game sound' });
+    assert.equal(await haptics.getAttribute('aria-pressed'), 'true', 'Haptics default on');
+    assert.equal(await page.evaluate(() => localStorage.getItem('card-table:haptics')), null, 'No stored override yet');
+
+    await sound.tap();
+    assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+    assert.ok((await page.evaluate(() => window.__vibrations.length)) > 0, 'Default haptics vibrate');
+    const beforeOff = await page.evaluate(() => window.__vibrations.length);
+    await haptics.tap();
+    assert.equal(await haptics.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => localStorage.getItem('card-table:haptics')), 'false');
+    assert.equal(await page.evaluate(() => window.__vibrations.length), beforeOff, 'Turning haptics off does not vibrate');
+
+    await page.reload();
+    await page.locator('h1').waitFor({ timeout: 5000 });
+    assert.equal(await page.getByRole('button', { name: 'Game haptics' }).getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.getByRole('button', { name: 'Game sound' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => localStorage.getItem('card-table:sound')), 'true');
+    await page.evaluate(() => { window.__vibrations = []; });
+    await page.getByRole('button', { name: 'Game sound' }).tap();
+    assert.equal(await page.getByRole('button', { name: 'Game sound' }).getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.evaluate(() => localStorage.getItem('card-table:sound')), 'false');
+    assert.deepEqual(await page.evaluate(() => window.__vibrations), [], 'Sound toggle stays independent of haptics');
+
+    await openGame(page, 'trash');
+    await page.evaluate(() => { window.__vibrations = []; });
+    await page.locator('#game-board [data-action="draw-stock"]').tap();
+    await page.locator('#game-board [data-action="active-card"]').tap();
+    assert.deepEqual(await page.evaluate(() => window.__vibrations), [], 'Game feedback is silenced when haptics are off');
+
+    await page.evaluate(() => { window.__vibrations = []; });
+    await page.getByRole('button', { name: 'Game haptics' }).tap();
+    assert.equal(await page.getByRole('button', { name: 'Game haptics' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => localStorage.getItem('card-table:haptics')), 'true');
+    assert.ok((await page.evaluate(() => window.__vibrations.length)) > 0, 'Re-enabled haptics vibrate again');
   });
 });
 
