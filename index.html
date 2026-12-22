@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'">
   <meta name="theme-color" content="#172b23">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="A quiet place to play Solitaire, Spider, Hearts, Gin Rummy, and more. Free and ad-free.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Card Table · Classic card games</title>
@@ -22,8 +23,21 @@
   <a href="#main" class="skip">Skip to content</a>
   <header class="site-header">
     <div class="frame header-inner">
-      <a class="brand" href="#/" aria-label="Card Table home"><span class="brand-mark" aria-hidden="true">♣</span>Card Table</a>
-      <button type="button" class="header-action" id="install"><span aria-hidden="true">↓</span> <span>Install app</span></button>
+      <a class="brand" href="#/" aria-label="Card Table home"><span class="brand-mark" aria-hidden="true">♣</span><span class="brand-name">Card Table</span></a>
+      <div class="header-actions">
+        <div class="preferences" role="group" aria-label="Game preferences">
+          <button type="button" class="header-action sound-toggle" id="sound-toggle" aria-label="Game sound" aria-pressed="false"><span class="sound-icon" aria-hidden="true"></span><span class="action-label">Sound</span></button>
+          <label class="theme-picker">
+            <span class="visually-hidden">Color theme</span>
+            <select class="theme-select" id="theme-select">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" class="header-action" id="install" aria-label="Install app"><span aria-hidden="true">↓</span><span class="action-label">Install app</span></button>
+      </div>
     </div>
   </header>
   <main id="main" class="frame" tabindex="-1"></main>

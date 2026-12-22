@@ -240,3 +240,25 @@
     transition: none !important;
   }
 }
+
+/* ------------------------------ Dark theme ----------------------------- */
+html[data-theme="dark"] .classics-game { color: #f3ead8; }
+html[data-theme="dark"] .classics-game .classics-chip {
+  background: rgba(4, 12, 9, .3);
+  color: #f3ead8;
+}
+html[data-theme="dark"] .classics-game .classics-chip:hover { background: rgba(243, 234, 216, .12); }
+html[data-theme="dark"] .classics-game .classics-chip.is-active { background: #efd499; color: #203c31; }
+html[data-theme="dark"] .classics-game .classics-auto {
+  background: #244334;
+  border-color: rgba(243, 234, 216, .28);
+  color: #f3ead8;
+}
+html[data-theme="dark"] .classics-game .classics-auto:hover { background: #365c4b; }
+html[data-theme="dark"] .classics-game .classics-slot {
+  border-color: rgba(243, 234, 216, .32);
+  background: rgba(4, 12, 9, .3);
+  color: rgba(243, 234, 216, .68);
+}
+html[data-theme="dark"] .classics-game .playing-card:not(.is-static):active { filter: brightness(.94); }
+html[data-theme="dark"] .classics-game .is-drop-hover { outline-color: #ffe092 !important; }

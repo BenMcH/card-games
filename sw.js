@@ -1,8 +1,9 @@
-const cacheName = 'card-table-v2';
+const cacheName = 'card-table-v4';
 const files = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch.png',
-  './games/cards.js', './games/classics.js', './games/classics.css',
+  './assets/card-table.webp',
+  './games/cards.js', './games/feedback.js', './games/classics.js', './games/classics.css',
   './games/patience.js', './games/patience.css', './games/bots.js', './games/bots.css',
   './games/gin.js', './games/gin.css',
 ];

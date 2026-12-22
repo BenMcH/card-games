@@ -1,4 +1,5 @@
 import { deck, cardButton } from './cards.js';
+import { feedback, installDrag } from './feedback.js';
 
 const SUITS = Object.freeze(['S', 'H', 'D', 'C']);
 const SUIT_NAMES = Object.freeze({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' });
@@ -1056,6 +1057,8 @@ function buildKlondikeBoard(state, ui) {
   for (let column = 0; column < 7; column++) {
     const col = el('div', 'classic-col');
     col.dataset.column = String(column);
+    col.dataset.zone = 'tableau';
+    col.dataset.index = String(column);
     const pile = state.tableau[column];
     if (pile.length === 0) {
       col.append(ui.makeSlot({
@@ -1168,6 +1171,8 @@ function buildFreeCellBoard(state, ui) {
   for (let column = 0; column < 8; column++) {
     const col = el('div', 'classic-col');
     col.dataset.column = String(column);
+    col.dataset.zone = 'tableau';
+    col.dataset.index = String(column);
     const pile = state.tableau[column];
     if (pile.length === 0) {
       col.append(ui.makeSlot({
@@ -1399,6 +1404,7 @@ function mountClassic(host, api, adapter) {
     hint = null;
     const newlyWon = !wasWon && isWonNow;
     const message = newlyWon ? adapter.winMessage : result.message;
+    feedback(newlyWon ? 'win' : 'move');
     save();
     announce(message);
     renderAfter(preferredFocus || result.focusKey);
@@ -1409,11 +1415,14 @@ function mountClassic(host, api, adapter) {
     hint = null;
     const result = adapter.select(state, zone, index, cardId);
     if (result.error) {
+      selected = null;
+      feedback('invalid');
       announce(result.error);
       renderAfter(cardKey(cardId));
       return;
     }
     selected = result.selected;
+    feedback('select');
     announce(`Selected the ${result.label}. Tap a destination.`);
     renderAfter(cardKey(cardId));
   }
@@ -1421,6 +1430,8 @@ function mountClassic(host, api, adapter) {
   function attemptMove(zone, index, fallbackFocus) {
     const result = adapter.move(state, selected, zone, index);
     if (result.error) {
+      selected = null;
+      feedback('invalid');
       announce(result.error);
       renderAfter(fallbackFocus);
       return;
@@ -1430,6 +1441,7 @@ function mountClassic(host, api, adapter) {
 
   function handleStock() {
     if (adapter.isWon(state)) {
+      feedback('invalid');
       announce(adapter.wonNudge);
       renderAfter('classic-stock');
       return;
@@ -1438,6 +1450,7 @@ function mountClassic(host, api, adapter) {
     hint = null;
     const result = adapter.stock(state);
     if (result.error) {
+      feedback('invalid');
       announce(result.error);
       renderAfter('classic-stock');
       return;
@@ -1447,6 +1460,7 @@ function mountClassic(host, api, adapter) {
 
   function handleCardClick(zone, index, cardId, faceDown) {
     if (adapter.isWon(state)) {
+      feedback('invalid');
       announce(adapter.wonNudge);
       renderAfter(cardKey(cardId));
       return;
@@ -1454,6 +1468,8 @@ function mountClassic(host, api, adapter) {
     hint = null;
     if (faceDown) {
       if (!adapter.flip) {
+        selected = null;
+        feedback('invalid');
         announce('That card cannot be turned over.');
         renderAfter(cardKey(cardId));
         return;
@@ -1461,6 +1477,7 @@ function mountClassic(host, api, adapter) {
       selected = null;
       const result = adapter.flip(state, zone, index, cardId);
       if (result.error) {
+        feedback('invalid');
         announce(result.error);
         renderAfter(cardKey(cardId));
         return;
@@ -1472,6 +1489,7 @@ function mountClassic(host, api, adapter) {
       const sameCard = selected.zone === zone && selected.index === index && selected.cardId === cardId;
       if (sameCard) {
         selected = null;
+        feedback('select');
         announce('Selection cleared.');
         renderAfter(cardKey(cardId));
         return;
@@ -1493,6 +1511,7 @@ function mountClassic(host, api, adapter) {
 
   function handleSlotClick(zone, index) {
     if (adapter.isWon(state)) {
+      feedback('invalid');
       announce(adapter.wonNudge);
       renderAfter(slotKey(zone, index));
       return;
@@ -1500,6 +1519,7 @@ function mountClassic(host, api, adapter) {
     hint = null;
     const key = slotKey(zone, index);
     if (!selected) {
+      feedback('invalid');
       announce('Select a card first, then tap a destination.');
       renderAfter(key);
       return;
@@ -1523,6 +1543,7 @@ function mountClassic(host, api, adapter) {
 
   function handleAuto() {
     if (adapter.isWon(state)) {
+      feedback('invalid');
       announce(adapter.wonNudge);
       renderAfter('classic-auto');
       return;
@@ -1530,6 +1551,7 @@ function mountClassic(host, api, adapter) {
     hint = null;
     const result = adapter.auto(state);
     if (result.error) {
+      feedback('invalid');
       announce(result.error);
       renderAfter('classic-auto');
       return;
@@ -1649,9 +1671,51 @@ function mountClassic(host, api, adapter) {
     } catch { /* an unavailable toolbar action does not stop play */ }
   }
 
+  const removeDrag = installDrag(root, {
+    cardSelector: '.playing-card',
+    canStart(card) {
+      if (adapter.isWon(state)) return false;
+      return card.dataset.cgAction === 'card'
+        && Boolean(card.dataset.zone)
+        && Boolean(card.dataset.cardId)
+        && card.dataset.faceDown !== '1';
+    },
+    resolveTarget(hit) {
+      return hit.closest?.('[data-zone][data-index]') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target || target === card) return;
+      const zone = card.dataset.zone;
+      const index = Number(card.dataset.index);
+      const cardId = card.dataset.cardId;
+      const destZone = target.dataset.zone;
+      const destIndex = Number(target.dataset.index);
+      if (!zone || !cardId || !destZone || !Number.isInteger(destIndex)) return;
+      if (destZone === zone && destIndex === index) return;
+      if (adapter.isWon(state)) {
+        feedback('invalid');
+        announce(adapter.wonNudge);
+        renderAfter(cardKey(cardId));
+        return;
+      }
+      hint = null;
+      const picked = adapter.select(state, zone, index, cardId);
+      if (picked.error) {
+        selected = null;
+        feedback('invalid');
+        announce(picked.error);
+        renderAfter(cardKey(cardId));
+        return;
+      }
+      selected = picked.selected;
+      attemptMove(destZone, destIndex, cardKey(cardId));
+    },
+  });
+
   function cleanup() {
     if (disposed) return;
     disposed = true;
+    removeDrag();
     host.removeEventListener('click', onClick);
     host.removeEventListener('keydown', onKeyDown);
     for (const off of offs) {

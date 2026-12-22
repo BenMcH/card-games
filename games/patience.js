@@ -1,4 +1,5 @@
 import { deck, cardButton } from './cards.js';
+import { feedback, installDrag } from './feedback.js';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -606,6 +607,7 @@ export function mountSpider(host, api = {}) {
     const wonNow = state.won && !wasWon;
     const completed = state.foundations.length - foundationsBefore;
 
+    feedback(wonNow ? 'win' : 'move');
     persistSpider();
     renderSpiderAll(`card:${firstId}`);
     if (wonNow) {
@@ -626,14 +628,17 @@ export function mountSpider(host, api = {}) {
 
   function onSpiderStock() {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Game complete. Tap Undo or New game in the toolbar.');
       return;
     }
     if (!state.stock.length) {
+      feedback('invalid');
       announceTo(api, 'The stock is empty.');
       return;
     }
     if (state.tableau.some(col => col.length === 0)) {
+      feedback('invalid');
       announceTo(api, 'Fill the empty column before dealing from the stock.');
       return;
     }
@@ -654,6 +659,7 @@ export function mountSpider(host, api = {}) {
     const wonNow = state.won && !wasWon;
     const completed = state.foundations.length - foundationsBefore;
 
+    feedback(wonNow ? 'win' : 'move');
     persistSpider();
     renderSpiderAll();
     if (wonNow) {
@@ -670,6 +676,7 @@ export function mountSpider(host, api = {}) {
   function selectSpiderSource(colIdx, idx, card) {
     selected = { col: colIdx, index: idx };
     resetHint();
+    feedback('select');
     renderSpiderAll();
     announceTo(api, `Selected ${cardName(card)}.`);
   }
@@ -683,6 +690,7 @@ export function mountSpider(host, api = {}) {
 
   function onSpiderCardClick(colIdx, idx) {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Game complete. Tap Undo or New game in the toolbar.');
       return;
     }
@@ -697,6 +705,7 @@ export function mountSpider(host, api = {}) {
         if (selected.index === idx) {
           selected = null;
           resetHint();
+          feedback('select');
           renderSpiderAll();
           announceTo(api, 'Selection cleared.');
           return;
@@ -705,6 +714,10 @@ export function mountSpider(host, api = {}) {
           selectSpiderSource(colIdx, idx, card);
           return;
         }
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderSpiderAll();
         announceTo(api, card.faceUp
           ? 'That card cannot move. Only a same-suit descending run can move.'
           : 'That card is face down.');
@@ -718,17 +731,24 @@ export function mountSpider(host, api = {}) {
         selectSpiderSource(colIdx, idx, card);
         return;
       }
+      const rule = spiderMoveRuleText(selected.col, selected.index);
+      selected = null;
+      resetHint();
+      feedback('invalid');
+      renderSpiderAll();
       announceTo(api, card.faceUp
-        ? `Can't move there. ${spiderMoveRuleText(selected.col, selected.index)}`
+        ? `Can't move there. ${rule}`
         : 'That card is face down.');
       return;
     }
 
     if (!card.faceUp) {
+      feedback('invalid');
       announceTo(api, 'That card is face down. Only face-up cards can move.');
       return;
     }
     if (idx < runStart) {
+      feedback('invalid');
       announceTo(api, 'That card cannot move. Only a same-suit descending run can move.');
       return;
     }
@@ -737,10 +757,12 @@ export function mountSpider(host, api = {}) {
 
   function onSpiderEmptyClick(colIdx) {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Game complete. Tap Undo or New game in the toolbar.');
       return;
     }
     if (!selected) {
+      feedback('invalid');
       announceTo(api, `Empty column ${colIdx + 1}. Select a card to move here.`);
       return;
     }
@@ -750,6 +772,7 @@ export function mountSpider(host, api = {}) {
     }
     selected = null;
     resetHint();
+    feedback('invalid');
     renderSpiderAll();
     announceTo(api, 'Select a card first.');
   }
@@ -837,6 +860,9 @@ export function mountSpider(host, api = {}) {
             extraClass: inSelectedRun ? 'patience-run-selected' : '',
           });
           if (inSelectedRun) btn.classList.add('patience-run-selected');
+          btn.dataset.col = String(c);
+          btn.dataset.row = String(i);
+          btn.dataset.cardId = card.id;
           if (!preferredKey && !faceDown) preferredKey = `card:${card.id}`;
           if (i > 0) {
             const prev = col[i - 1];
@@ -921,9 +947,64 @@ export function mountSpider(host, api = {}) {
   else if (loaded) announceTo(api, `Game restored. Moves ${state.moves}.`);
   else announceTo(api, `New ${state.suits}-suit Spider game. Select a face-up card, then choose where to move it.`);
 
+  const stopDrag = installDrag(ui.root, {
+    cardSelector: '.patience-card',
+    canStart(card) {
+      if (!card.dataset.col || card.dataset.row === undefined) return false;
+      const colIdx = Number(card.dataset.col);
+      const idx = Number(card.dataset.row);
+      const col = state.tableau[colIdx];
+      return Boolean(col && col[idx] && col[idx].faceUp);
+    },
+    resolveTarget(hit) {
+      return hit.closest?.('.patience-pile-spider') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target) return;
+      const from = Number(card.dataset.col);
+      const idx = Number(card.dataset.row);
+      const to = Number(target.dataset.col);
+      if (!Number.isInteger(from) || !Number.isInteger(idx) || !Number.isInteger(to)) return;
+      if (to === from) return;
+      if (state.won) {
+        feedback('invalid');
+        announceTo(api, 'Game complete. Tap Undo or New game in the toolbar.');
+        return;
+      }
+      const col = state.tableau[from];
+      const moving = col && col[idx];
+      if (!moving) return;
+      const runStart = spiderRunStart(col);
+      const movable = moving.faceUp && idx >= runStart;
+      hint = null;
+      if (!movable) {
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderSpiderAll();
+        announceTo(api, moving.faceUp
+          ? 'That card cannot move. Only a same-suit descending run can move.'
+          : 'That card is face down.');
+        return;
+      }
+      if (!canSpiderMoveTo(from, idx, to)) {
+        const rule = spiderMoveRuleText(from, idx);
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderSpiderAll();
+        announceTo(api, `Can't move there. ${rule}`);
+        return;
+      }
+      selected = { col: from, index: idx };
+      spiderMove(from, idx, to);
+    },
+  });
+
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
+    stopDrag();
     if (stopApi) stopApi();
     if (ui.root.parentNode) ui.root.parentNode.removeChild(ui.root);
     if (mountedCleanups.get(host) === destroy) mountedCleanups.delete(host);
@@ -1216,6 +1297,7 @@ export function mountPyramid(host, api = {}) {
     const card = state.pyramid[r][i];
     selected = { r, i };
     resetHint();
+    feedback('select');
     renderPyramidAll();
     announceTo(api, `Selected ${cardName(card)}.`);
   }
@@ -1230,6 +1312,7 @@ export function mountPyramid(host, api = {}) {
     state.moves += 1;
     const wonNow = pyramidIsWon(state.pyramid);
     state.won = wonNow;
+    feedback(wonNow ? 'win' : 'move');
     persistPyramid();
     renderPyramidAll();
     if (wonNow) {
@@ -1245,6 +1328,7 @@ export function mountPyramid(host, api = {}) {
     if (!aCell || !bCell) {
       selected = null;
       resetHint();
+      feedback('invalid');
       renderPyramidAll();
       return;
     }
@@ -1256,6 +1340,7 @@ export function mountPyramid(host, api = {}) {
     state.moves += 1;
     const wonNow = pyramidIsWon(state.pyramid);
     state.won = wonNow;
+    feedback(wonNow ? 'win' : 'move');
     persistPyramid();
     renderPyramidAll();
     if (wonNow) {
@@ -1271,6 +1356,7 @@ export function mountPyramid(host, api = {}) {
     if (!wasteTop || !cell) {
       selected = null;
       resetHint();
+      feedback('invalid');
       renderPyramidAll();
       return;
     }
@@ -1282,6 +1368,7 @@ export function mountPyramid(host, api = {}) {
     state.moves += 1;
     const wonNow = pyramidIsWon(state.pyramid);
     state.won = wonNow;
+    feedback(wonNow ? 'win' : 'move');
     persistPyramid();
     renderPyramidAll();
     if (wonNow) {
@@ -1302,6 +1389,7 @@ export function mountPyramid(host, api = {}) {
     state.waste.pop();
     state.moves += 1;
     if (!keepSelection) selected = null;
+    feedback('move');
     persistPyramid();
     renderPyramidAll(keepKey);
     announceTo(api, `Removed the ${cardName(wasteTop)} from the waste.`);
@@ -1309,12 +1397,17 @@ export function mountPyramid(host, api = {}) {
 
   function onPyramidCardClick(r, i) {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Pyramid cleared! Tap Undo or New game in the toolbar.');
       return;
     }
     const card = state.pyramid[r][i];
     if (!card) return;
     if (!isExposed(state.pyramid, r, i)) {
+      selected = null;
+      resetHint();
+      feedback('invalid');
+      renderPyramidAll();
       announceTo(api, 'That card is covered. Remove the cards below it first.');
       return;
     }
@@ -1329,6 +1422,7 @@ export function mountPyramid(host, api = {}) {
     if (selected.r === r && selected.i === i) {
       selected = null;
       resetHint();
+      feedback('select');
       renderPyramidAll();
       announceTo(api, 'Selection cleared.');
       return;
@@ -1344,12 +1438,14 @@ export function mountPyramid(host, api = {}) {
     }
     selected = { r, i };
     resetHint();
+    feedback('invalid');
     renderPyramidAll();
     announceTo(api, `Selected ${cardName(card)}. The ${cardName(first)} and the ${cardName(card)} add up to ${first.rank + card.rank}, not 13.`);
   }
 
   function onPyramidWasteClick() {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Pyramid cleared! Tap Undo or New game in the toolbar.');
       return;
     }
@@ -1366,6 +1462,10 @@ export function mountPyramid(host, api = {}) {
           removeWastePair(selected.r, selected.i);
           return;
         }
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderPyramidAll();
         announceTo(api, `The ${cardName(wasteTop)} and the ${cardName(picked)} add up to ${picked.rank + wasteTop.rank}, not 13.`);
         return;
       }
@@ -1376,15 +1476,18 @@ export function mountPyramid(host, api = {}) {
       return;
     }
     const needed = 13 - wasteTop.rank;
+    feedback('invalid');
     announceTo(api, `The ${cardName(wasteTop)} needs a ${rankName(needed)} (worth ${needed}) to make 13.`);
   }
 
   function onPyramidStockClick() {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Pyramid cleared! Tap Undo or New game in the toolbar.');
       return;
     }
     if (!state.stock.length) {
+      feedback('invalid');
       announceTo(api, 'The stock is empty.');
       return;
     }
@@ -1396,6 +1499,7 @@ export function mountPyramid(host, api = {}) {
     const card = state.stock.pop();
     state.waste.push(card);
     state.moves += 1;
+    feedback('move');
     persistPyramid();
     renderPyramidAll(keepKey);
     announceTo(api, `Turned over the ${cardName(card)}.`);
@@ -1446,6 +1550,9 @@ export function mountPyramid(host, api = {}) {
           pressed: selectable ? isSel : undefined,
           extraClass: 'patience-pyramid-item',
         });
+        btn.dataset.r = String(r);
+        btn.dataset.i = String(i);
+        btn.dataset.cardId = card.id;
         if (exposed && !preferredKey) preferredKey = `card:${card.id}`;
         btn.addEventListener('click', () => onPyramidCardClick(r, i));
         rowEl.append(btn);
@@ -1484,6 +1591,7 @@ export function mountPyramid(host, api = {}) {
 
     // Waste well
     const wasteWell = make('div', 'patience-well');
+    wasteWell.dataset.drop = 'waste';
     const wasteWrap = make('div', 'patience-stock-wrap');
     if (state.waste.length > 0) {
       const wasteTop = state.waste[state.waste.length - 1];
@@ -1546,9 +1654,110 @@ export function mountPyramid(host, api = {}) {
   else if (loaded) announceTo(api, `Game restored. Moves ${state.moves}.`);
   else announceTo(api, 'New Pyramid game. Remove Kings alone and pair exposed cards that add up to 13.');
 
+  const stopDrag = installDrag(ui.root, {
+    cardSelector: '.patience-card',
+    canStart(card) {
+      if (card.dataset.r === undefined || card.dataset.i === undefined) return false;
+      const r = Number(card.dataset.r);
+      const i = Number(card.dataset.i);
+      const value = state.pyramid[r]?.[i];
+      return Boolean(value && value.rank !== 13 && isExposed(state.pyramid, r, i));
+    },
+    resolveTarget(hit) {
+      const waste = hit.closest?.('[data-drop="waste"]');
+      if (waste) return waste;
+      const cell = hit.closest?.('.patience-card[data-r][data-i]');
+      if (cell) return cell;
+      return hit.closest?.('.patience-board') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target || target === card) return;
+      const r = Number(card.dataset.r);
+      const i = Number(card.dataset.i);
+      const source = state.pyramid[r]?.[i];
+      if (!source) return;
+      if (state.won) {
+        feedback('invalid');
+        announceTo(api, 'Pyramid cleared! Tap Undo or New game in the toolbar.');
+        return;
+      }
+      hint = null;
+      if (!isExposed(state.pyramid, r, i)) {
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderPyramidAll();
+        announceTo(api, 'That card is covered. Remove the cards below it first.');
+        return;
+      }
+      if (target.dataset.r !== undefined && target.dataset.i !== undefined) {
+        const tr = Number(target.dataset.r);
+        const ti = Number(target.dataset.i);
+        if (tr === r && ti === i) return;
+        const dest = state.pyramid[tr]?.[ti];
+        if (!dest) return;
+        if (!isExposed(state.pyramid, tr, ti)) {
+          selected = null;
+          resetHint();
+          feedback('invalid');
+          renderPyramidAll();
+          announceTo(api, 'That card is covered. Remove the cards below it first.');
+          return;
+        }
+        if (source.rank + dest.rank === 13) {
+          removePyramidPair({ r, i }, { r: tr, i: ti });
+          return;
+        }
+        const total = source.rank + dest.rank;
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderPyramidAll();
+        announceTo(api, `The ${cardName(source)} and the ${cardName(dest)} add up to ${total}, not 13.`);
+        return;
+      }
+      if (target.dataset.drop === 'waste') {
+        const wasteTop = state.waste[state.waste.length - 1];
+        if (!wasteTop) {
+          selected = null;
+          resetHint();
+          feedback('invalid');
+          renderPyramidAll();
+          announceTo(api, 'The waste pile is empty.');
+          return;
+        }
+        if (wasteTop.rank === 13) {
+          selected = null;
+          resetHint();
+          feedback('invalid');
+          renderPyramidAll();
+          announceTo(api, `The ${cardName(wasteTop)} in the waste can be removed on its own by tapping it.`);
+          return;
+        }
+        if (source.rank + wasteTop.rank === 13) {
+          removeWastePair(r, i);
+          return;
+        }
+        const total = source.rank + wasteTop.rank;
+        selected = null;
+        resetHint();
+        feedback('invalid');
+        renderPyramidAll();
+        announceTo(api, `The ${cardName(wasteTop)} and the ${cardName(source)} add up to ${total}, not 13.`);
+        return;
+      }
+      selected = null;
+      resetHint();
+      feedback('invalid');
+      renderPyramidAll();
+      announceTo(api, 'Drop a card on an exposed partner or the waste pile.');
+    },
+  });
+
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
+    stopDrag();
     if (stopApi) stopApi();
     if (ui.root.parentNode) ui.root.parentNode.removeChild(ui.root);
     if (mountedCleanups.get(host) === destroy) mountedCleanups.delete(host);
@@ -1824,6 +2033,7 @@ export function mountTripeaks(host, api = {}) {
     state.moves += 1;
     const wonNow = tripeaksIsWon(state.rows);
     state.won = wonNow;
+    feedback(wonNow ? 'win' : 'move');
     persistTripeaks();
     renderTripeaksAll('waste');
     if (wonNow) {
@@ -1835,22 +2045,26 @@ export function mountTripeaks(host, api = {}) {
 
   function onTriCardClick(r, c) {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Game complete! Tap Undo or New game in the toolbar.');
       return;
     }
     const card = state.rows[r][c];
     if (!card) return;
     if (!isTriExposed(state.rows, r, c)) {
+      feedback('invalid');
       announceTo(api, 'That card is covered. Clear the cards below it first.');
       return;
     }
     if (!state.waste.length) {
+      feedback('invalid');
       announceTo(api, 'Turn over a card from the stock first.');
       return;
     }
     const wasteTop = state.waste[state.waste.length - 1];
     if (!triMatches(card.rank, wasteTop.rank)) {
       const options = triPlayableRanks(wasteTop.rank);
+      feedback('invalid');
       announceTo(api, `${cardName(card)} can't be played on ${cardName(wasteTop)}. Play a ${rankName(options[0])} or a ${rankName(options[1])}.`);
       return;
     }
@@ -1859,10 +2073,12 @@ export function mountTripeaks(host, api = {}) {
 
   function onTriStockClick() {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Game complete! Tap Undo or New game in the toolbar.');
       return;
     }
     if (!state.stock.length) {
+      feedback('invalid');
       announceTo(api, 'The stock is empty.');
       return;
     }
@@ -1871,6 +2087,7 @@ export function mountTripeaks(host, api = {}) {
     const card = state.stock.pop();
     state.waste.push(card);
     state.moves += 1;
+    feedback('move');
     persistTripeaks();
     renderTripeaksAll('waste');
     announceTo(api, `Turned over the ${cardName(card)}.`);
@@ -1878,12 +2095,14 @@ export function mountTripeaks(host, api = {}) {
 
   function onTriWasteClick() {
     if (state.won) {
+      feedback('invalid');
       announceTo(api, 'Game complete! Tap Undo or New game in the toolbar.');
       return;
     }
     const wasteTop = state.waste[state.waste.length - 1];
     if (!wasteTop) return;
     const options = triPlayableRanks(wasteTop.rank);
+    feedback('select');
     announceTo(api, `Waste top: ${cardName(wasteTop)}. Play a ${rankName(options[0])} or a ${rankName(options[1])} from the tableau.`);
   }
 
@@ -1923,6 +2142,9 @@ export function mountTripeaks(host, api = {}) {
           extraClass: 'patience-tri-cell',
         });
         btn.style.gridColumn = `${startCol} / span 2`;
+        btn.dataset.r = String(r);
+        btn.dataset.c = String(c);
+        btn.dataset.cardId = card.id;
         if (exposed && !preferredKey) preferredKey = `card:${card.id}`;
         btn.addEventListener('click', () => onTriCardClick(r, c));
         rowEl.append(btn);
@@ -1961,6 +2183,7 @@ export function mountTripeaks(host, api = {}) {
 
     // Waste well
     const wasteWell = make('div', 'patience-well');
+    wasteWell.dataset.drop = 'waste';
     const wasteWrap = make('div', 'patience-stock-wrap');
     if (state.waste.length > 0) {
       const wasteTop = state.waste[state.waste.length - 1];
@@ -2023,9 +2246,47 @@ export function mountTripeaks(host, api = {}) {
   else if (loaded) announceTo(api, `Game restored. Moves ${state.moves}.`);
   else announceTo(api, 'New TriPeaks game. Turn over a stock card, then play a card one rank higher or lower.');
 
+  const stopDrag = installDrag(ui.root, {
+    cardSelector: '.patience-card',
+    canStart(card) {
+      if (card.dataset.r === undefined || card.dataset.c === undefined) return false;
+      const r = Number(card.dataset.r);
+      const c = Number(card.dataset.c);
+      const value = state.rows[r]?.[c];
+      return Boolean(value && isTriExposed(state.rows, r, c));
+    },
+    resolveTarget(hit) {
+      const waste = hit.closest?.('[data-drop="waste"]');
+      if (waste) return waste;
+      const cell = hit.closest?.('.patience-card[data-r][data-c]');
+      if (cell) return cell;
+      return hit.closest?.('.patience-board') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target || target === card) return;
+      const r = Number(card.dataset.r);
+      const c = Number(card.dataset.c);
+      if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+      if (target.dataset.drop === 'waste') {
+        onTriCardClick(r, c);
+        return;
+      }
+      if (state.won) {
+        feedback('invalid');
+        announceTo(api, 'Game complete! Tap Undo or New game in the toolbar.');
+        return;
+      }
+      resetHint();
+      feedback('invalid');
+      renderTripeaksAll();
+      announceTo(api, 'Play a tableau card by dropping it on the waste pile.');
+    },
+  });
+
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
+    stopDrag();
     if (stopApi) stopApi();
     if (ui.root.parentNode) ui.root.parentNode.removeChild(ui.root);
     if (mountedCleanups.get(host) === destroy) mountedCleanups.delete(host);

@@ -1,4 +1,5 @@
 import { deck, shuffle, cardButton } from './cards.js';
+import { feedback, installDrag } from './feedback.js';
 
 const SUIT_KEYS = ['S', 'H', 'D', 'C'];
 const SUIT_ORDER = ['C', 'D', 'S', 'H'];
@@ -390,6 +391,7 @@ export function mountCrazyEights(host, api = {}) {
     const top = state.discard[state.discard.length - 1];
     if (!crazyCanPlay(card, top, state.wildSuit)) {
       state.hint = false;
+      feedback('invalid');
       if (state.wildSuit) {
         state.message = `${cardText(card)} can't be played. The named suit is ${SUIT_NAME[state.wildSuit]} — match it or play an 8.`;
       } else {
@@ -402,11 +404,13 @@ export function mountCrazyEights(host, api = {}) {
     if (card.rank === 8) {
       state.pendingWild = card.id;
       state.hint = false;
+      feedback('select');
       state.message = `You chose ${cardText(card)}. Choose the suit the bot must match next.`;
       settle();
       return;
     }
     humanPlayCard(card, null);
+    feedback(state.phase === 'gameOver' && state.winner === 'human' ? 'win' : 'move');
     settle();
   }
 
@@ -415,11 +419,13 @@ export function mountCrazyEights(host, api = {}) {
     const card = state.hand.find(item => item.id === state.pendingWild);
     if (!card || card.rank !== 8) {
       state.pendingWild = null;
+      feedback('invalid');
       state.message = 'That wild card is no longer in your hand. Your turn continues.';
       settle();
       return;
     }
     humanPlayCard(card, suit);
+    feedback(state.phase === 'gameOver' && state.winner === 'human' ? 'win' : 'move');
     settle();
   }
 
@@ -427,6 +433,7 @@ export function mountCrazyEights(host, api = {}) {
     if (!state.pendingWild) return;
     state.pendingWild = null;
     state.hint = false;
+    feedback('select');
     state.message = state.drewThisTurn ? 'Suit choice cancelled. Play a matching card or tap Pass.' : 'Suit choice cancelled. Choose a card to play.';
     settle();
   }
@@ -435,6 +442,7 @@ export function mountCrazyEights(host, api = {}) {
     if (state.phase !== 'playing' || state.turn !== 'human' || state.pendingWild || state.drewThisTurn) return;
     const canRecycle = state.stock.length > 0 || state.discard.length > 1;
     if (!canRecycle) {
+      feedback('invalid');
       state.message = 'The draw pile is empty. Tap Pass to end your turn.';
       render();
       bridge.announce(state.message);
@@ -442,6 +450,7 @@ export function mountCrazyEights(host, api = {}) {
     }
     const card = takeFromStock();
     if (!card) {
+      feedback('invalid');
       state.message = 'No cards could be drawn. Tap Pass to end your turn.';
       render();
       bridge.announce(state.message);
@@ -452,6 +461,7 @@ export function mountCrazyEights(host, api = {}) {
     state.drawnCardId = card.id;
     state.hasActedThisTurn = true;
     state.hint = false;
+    feedback('draw');
     addLog(`You drew ${cardText(card)}.`);
     const top = state.discard[state.discard.length - 1];
     const anyPlayable = state.hand.some(item => crazyCanPlay(item, top, state.wildSuit));
@@ -469,6 +479,7 @@ export function mountCrazyEights(host, api = {}) {
     if (state.phase !== 'playing' || state.turn !== 'human' || state.pendingWild) return;
     const canRecycle = state.stock.length > 0 || state.discard.length > 1;
     if (!state.drewThisTurn && canRecycle) {
+      feedback('invalid');
       state.message = 'Tap Draw a card before passing.';
       render();
       bridge.announce(state.message);
@@ -479,6 +490,7 @@ export function mountCrazyEights(host, api = {}) {
     state.drawnCardId = null;
     state.pendingWild = null;
     state.hint = false;
+    feedback('move');
     addLog('You passed.');
     state.turn = 'bot';
     const botMessage = runBotTurn();
@@ -600,7 +612,7 @@ export function mountCrazyEights(host, api = {}) {
       ? `Wild suit: ${SUIT_SYMBOL[state.wildSuit]} ${SUIT_NAME[state.wildSuit]}`
       : 'Match suit or rank · 8s wild';
     return el('section', { class: 'cx-table', 'aria-label': 'Table' },
-      el('div', { class: 'cx-pile' },
+      el('div', { class: 'cx-pile', dataset: { drop: 'discard' } },
         el('span', { class: 'cx-pile-label', text: 'Discard' }),
         discard,
         el('span', { class: `cx-wild ${state.wildSuit ? 'is-wild' : ''}`, text: wildText })
@@ -642,6 +654,7 @@ export function mountCrazyEights(host, api = {}) {
       if (humanCanAct) labelParts.push(playable ? 'playable' : 'cannot play');
       const button = cardButton(card, { selected, label: labelParts.join(', ') });
       button.dataset.focusKey = `cx-card-${card.id}`;
+      button.dataset.cardId = card.id;
       button.classList.add('cx-hand-card');
       if (!humanCanAct) button.disabled = true;
       else if (playable) button.classList.add('is-playable');
@@ -761,8 +774,42 @@ export function mountCrazyEights(host, api = {}) {
   bridge.announce(state.message);
   if (state.phase === 'gameOver') terminalNotified = true;
 
+  const stopDrag = installDrag(root, {
+    cardSelector: '.cx-hand-card',
+    canStart(card) {
+      return Boolean(
+        card.dataset.cardId &&
+        state &&
+        state.phase === 'playing' &&
+        state.turn === 'human' &&
+        !state.pendingWild &&
+        !card.disabled
+      );
+    },
+    resolveTarget(hit) {
+      const discard = hit.closest?.('[data-drop="discard"]');
+      if (discard) return discard;
+      return hit.closest?.('.cx-game') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target) return;
+      if (state.phase !== 'playing' || state.turn !== 'human' || state.pendingWild) return;
+      if (target.dataset.drop !== 'discard') {
+        state.hint = false;
+        feedback('invalid');
+        state.message = 'Drag a card onto the discard pile to play it.';
+        render();
+        bridge.announce(state.message);
+        return;
+      }
+      const cardData = state.hand.find(item => item.id === card.dataset.cardId);
+      if (cardData) handleCardClick(cardData);
+    },
+  });
+
   return function cleanupCrazyEights() {
     destroyed = true;
+    stopDrag();
     for (const off of unsubs) {
       try { off(); } catch { /* ignore cleanup errors */ }
     }
@@ -1220,15 +1267,18 @@ export function mountHearts(host, api = {}) {
     const index = state.passSelection.indexOf(card.id);
     if (index >= 0) {
       state.passSelection.splice(index, 1);
+      feedback('select');
     } else if (state.passSelection.length >= 3) {
       const message = 'You can pass exactly 3 cards. Tap a selected card to remove it first.';
       state.hint = false;
+      feedback('invalid');
       state.message = message;
       render();
       bridge.announce(message);
       return;
     } else {
       state.passSelection.push(card.id);
+      feedback('select');
     }
     state.hint = false;
     const count = state.passSelection.length;
@@ -1244,6 +1294,7 @@ export function mountHearts(host, api = {}) {
     if (state.phase !== 'passing' || state.passDirection === 'hold') return;
     const chosen = state.passSelection.map(id => state.hands[0].find(card => card.id === id)).filter(Boolean);
     if (chosen.length !== 3) {
+      feedback('invalid');
       state.message = `Select exactly 3 cards to pass ${PASS_LABEL[state.passDirection]}.`;
       render();
       bridge.announce(state.message);
@@ -1264,6 +1315,7 @@ export function mountHearts(host, api = {}) {
       return sortHeartsHand(kept.concat(passLists[fromSeat]));
     });
     if (newHands.some(hand => hand.length !== 13)) {
+      feedback('invalid');
       state.message = 'The pass could not be completed. Please confirm your 3 cards again.';
       render();
       bridge.announce(state.message);
@@ -1277,6 +1329,7 @@ export function mountHearts(host, api = {}) {
     state.passSelection = [];
     state.hasActedThisTurn = true;
     state.hint = false;
+    feedback('move');
     addLog(`You passed 3 cards to ${heartsName(toSeat)} and received 3 from ${heartsName(fromSeat)}.`);
 
     state.phase = 'playing';
@@ -1312,6 +1365,7 @@ export function mountHearts(host, api = {}) {
     const legal = heartsLegalMoves(state, 0);
     if (!legal.some(item => item.id === card.id)) {
       state.hint = false;
+      feedback('invalid');
       state.message = heartsIllegalReason(state, card);
       render();
       bridge.announce(state.message);
@@ -1327,6 +1381,8 @@ export function mountHearts(host, api = {}) {
       }
       pushTurnStart();
     }
+    const humanWon = state.phase === 'gameEnd' && Array.isArray(state.winner) && state.winner.includes(0);
+    feedback(humanWon ? 'win' : 'move');
     settle();
   }
 
@@ -1535,7 +1591,7 @@ export function mountHearts(host, api = {}) {
 
     const flagText = state.heartsBroken ? '♥ hearts broken' : '♥ hearts not broken';
 
-    return el('section', { class: 'ht-center', 'aria-label': 'Trick' },
+    return el('section', { class: 'ht-center', 'aria-label': 'Trick', dataset: { drop: 'trick' } },
       el('div', { class: 'ht-center-head' },
         el('span', { class: 'ht-trick-label', text: isLast ? 'Last trick' : 'Current trick' }),
         el('span', { class: `ht-flag ${state.heartsBroken ? 'is-on' : ''}`, text: flagText })
@@ -1586,6 +1642,7 @@ export function mountHearts(host, api = {}) {
       else if (playing) labelParts.push(isLegal ? 'legal play' : 'cannot play now');
       const button = cardButton(card, { selected, label: labelParts.join(', ') });
       button.dataset.focusKey = `ht-card-${card.id}`;
+      button.dataset.cardId = card.id;
       button.classList.add('ht-hand-card');
       if (passing) button.setAttribute('aria-pressed', selected ? 'true' : 'false');
       if (!interactive) button.disabled = true;
@@ -1759,8 +1816,41 @@ export function mountHearts(host, api = {}) {
   bridge.announce(state.message);
   if (state.phase === 'gameEnd') terminalNotified = true;
 
+  const stopDrag = installDrag(root, {
+    cardSelector: '.ht-hand-card',
+    canStart(card) {
+      return Boolean(
+        card.dataset.cardId &&
+        state &&
+        state.phase === 'playing' &&
+        state.turn === 0 &&
+        !card.disabled
+      );
+    },
+    resolveTarget(hit) {
+      const trick = hit.closest?.('[data-drop="trick"]');
+      if (trick) return trick;
+      return hit.closest?.('.ht-game') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target) return;
+      if (state.phase !== 'playing' || state.turn !== 0) return;
+      if (target.dataset.drop !== 'trick') {
+        state.hint = false;
+        feedback('invalid');
+        state.message = 'Drag a card onto the trick to play it.';
+        render();
+        bridge.announce(state.message);
+        return;
+      }
+      const cardData = state.hands[0].find(item => item.id === card.dataset.cardId);
+      if (cardData) handleHeartsCardClick(cardData);
+    },
+  });
+
   return function cleanupHearts() {
     destroyed = true;
+    stopDrag();
     for (const off of unsubs) {
       try { off(); } catch { /* ignore cleanup errors */ }
     }

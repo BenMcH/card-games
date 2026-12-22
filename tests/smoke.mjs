@@ -29,6 +29,7 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 };
 
@@ -498,6 +499,7 @@ test('a fresh mobile page can open every board offline after the initial visit',
     await openGame(offlinePage, 'spider');
     await offlinePage.goto(base);
     await offlinePage.locator('h1').waitFor({ timeout: 5000 });
+    await offlinePage.locator('.hero-art').evaluate((photo) => photo.decode());
     for (const slug of Object.keys(games)) {
       await openGame(offlinePage, slug);
     }

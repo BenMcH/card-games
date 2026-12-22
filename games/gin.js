@@ -1,4 +1,5 @@
 import { deck, cardButton, cardName, suits, rankLabel } from './cards.js';
+import { feedback, installDrag } from './feedback.js';
 
 export const ginRules = [
   'Gin Rummy is a two-player game. You play against Mia, a computer opponent. Each round uses one standard 52-card deck, and the first player to reach 100 points wins the match.',
@@ -854,6 +855,7 @@ export function mountGin(host, api) {
 
   function drawPlayer(source) {
     if (state.turn !== 'player' || state.phase !== 'draw') {
+      feedback('invalid');
       announce(`Wait for ${BOT_NAME} to finish her turn.`);
       return;
     }
@@ -861,6 +863,7 @@ export function mountGin(host, api) {
     if (from === 'stock' && !state.stock.length) from = state.discard.length ? 'discard' : null;
     if (from === 'discard' && !state.discard.length) from = state.stock.length ? 'stock' : null;
     if (!from) {
+      feedback('invalid');
       announce('No cards are left to draw.');
       return;
     }
@@ -880,6 +883,7 @@ export function mountGin(host, api) {
     state.phase = 'act';
     selectedId = null;
     hint = null;
+    feedback('draw');
     save();
 
     const first = sortCards(state.playerHand)[0];
@@ -894,11 +898,18 @@ export function mountGin(host, api) {
     const card = state.playerHand.find(item => item.id === id);
     if (!card) return;
     if (card.id === state.takenId) {
+      feedback('invalid');
+      if (selectedId !== null) {
+        selectedId = null;
+        hint = null;
+        render();
+      }
       announce(`You can’t discard ${cardLabel(card)} because you just took it from the discard pile. Choose another card.`);
       return;
     }
     selectedId = selectedId === id ? null : id;
     hint = null;
+    feedback('select');
     render();
     if (selectedId) {
       const preview = getPreview();
@@ -914,21 +925,24 @@ export function mountGin(host, api) {
   }
 
   function playerDiscard(knock) {
-    if (state.turn !== 'player' || state.phase !== 'act') return;
+    if (state.turn !== 'player' || state.phase !== 'act') return false;
     const card = state.playerHand.find(item => item.id === selectedId);
     if (!card) {
+      feedback('invalid');
       announce('Select a card from your hand first.');
-      return;
+      return false;
     }
     if (card.id === state.takenId) {
+      feedback('invalid');
       announce(`You can’t discard ${cardLabel(card)} because you just took it from the discard pile. Choose another card.`);
-      return;
+      return false;
     }
     const remaining = state.playerHand.filter(item => item.id !== card.id);
     const analysis = analyzeHand(remaining);
     if (knock && analysis.deadwood > 10) {
+      feedback('invalid');
       announce(`You need 10 or less deadwood to knock. Discarding ${cardLabel(card)} leaves ${analysis.deadwood}.`);
-      return;
+      return false;
     }
 
     pushHistory();
@@ -941,14 +955,15 @@ export function mountGin(host, api) {
     state.botTookCard = null;
     selectedId = null;
     hint = null;
+    feedback('move');
 
     if (knock) {
       resolveKnock('player');
-      return;
+      return true;
     }
     if (state.stock.length === 0) {
       resolveStock();
-      return;
+      return true;
     }
 
     state.turn = 'bot';
@@ -957,6 +972,7 @@ export function mountGin(host, api) {
     render({ focusKey: 'root' });
     announce(`You discarded ${cardLabel(card)}. ${BOT_NAME} is thinking.`);
     scheduleBot(700);
+    return true;
   }
 
   function undo() {
@@ -1165,6 +1181,7 @@ export function mountGin(host, api) {
       && (isStock ? state.stock.length > 0 : state.discard.length > 0);
     const pile = document.createElement('div');
     pile.className = 'gin-pile';
+    pile.dataset.drop = kind;
     if (hint && hint.pile === kind) pile.classList.add('gin-pile-hint');
 
     const stack = document.createElement('div');
@@ -1495,6 +1512,48 @@ export function mountGin(host, api) {
   api.on?.('hint', showHint);
   api.on?.('new', newGame);
 
+  const stopDrag = installDrag(root, {
+    cardSelector: '.playing-card',
+    canStart(card) {
+      return Boolean(
+        card.dataset.action === 'select-card' &&
+        card.dataset.cardId &&
+        !card.disabled &&
+        state &&
+        state.turn === 'player' &&
+        state.phase === 'act'
+      );
+    },
+    resolveTarget(hit) {
+      const discard = hit.closest?.('[data-drop="discard"]');
+      if (discard) return discard;
+      return hit.closest?.('.gin') ?? null;
+    },
+    onDrop(card, target) {
+      if (!card.isConnected || !target) return;
+      if (state.turn !== 'player' || state.phase !== 'act') return;
+      const cardData = state.playerHand.find(item => item.id === card.dataset.cardId);
+      if (!cardData) return;
+      if (target.dataset.drop !== 'discard') {
+        if (selectedId !== null) {
+          selectedId = null;
+          hint = null;
+          render();
+        }
+        feedback('invalid');
+        announce('Drag a card onto the discard pile to discard it.');
+        return;
+      }
+      selectedId = cardData.id;
+      const ok = playerDiscard(false);
+      if (!ok) {
+        selectedId = null;
+        hint = null;
+        render();
+      }
+    },
+  });
+
   /* ------------------------------ Startup ---------------------------- */
 
   function resume() {
@@ -1546,6 +1605,7 @@ export function mountGin(host, api) {
 
   return function cleanup() {
     disposed = true;
+    stopDrag();
     clearTimer();
     root.removeEventListener('click', onClick);
   };

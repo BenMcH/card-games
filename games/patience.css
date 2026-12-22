@@ -450,3 +450,29 @@
     margin-top: -5.2%;
   }
 }
+
+/* ------------------------------ Dark theme ----------------------------- */
+html[data-theme="dark"] .patience .patience-board {
+  border-color: rgba(243, 234, 216, .14);
+  background: radial-gradient(circle at 50% 28%, #1b382b, #0e1c15 78%);
+}
+html[data-theme="dark"] .patience .patience-banner {
+  border-color: rgba(243, 234, 216, .16);
+  border-left-color: var(--patience-accent);
+  background: #12241c;
+}
+html[data-theme="dark"] .patience .patience-banner.is-warn { background: #2a2219; color: #ffe2c4; }
+html[data-theme="dark"] .patience .patience-chip { background: #244334; }
+html[data-theme="dark"] .patience .patience-chip:hover { background: #365c4b; }
+html[data-theme="dark"] .patience .patience-chip[aria-pressed="true"] {
+  border-color: #f8e2ad;
+  background: var(--patience-accent);
+  color: var(--patience-accent-ink);
+}
+html[data-theme="dark"] .patience .patience-slot {
+  border-color: rgba(243, 234, 216, .32);
+  background: rgba(4, 12, 9, .34);
+  color: rgba(243, 234, 216, .68);
+}
+html[data-theme="dark"] .patience .patience-card.is-selected,
+html[data-theme="dark"] .patience .patience-pile > .is-drop-hover { outline-color: #ffe092; }

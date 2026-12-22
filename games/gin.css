@@ -441,3 +441,38 @@
     animation: none !important;
   }
 }
+
+/* ------------------------------ Dark theme ----------------------------- */
+html[data-theme="dark"] .gin {
+  --gin-cream: #f3ead8;
+  --gin-gold: #efd499;
+  --gin-panel: #12241c;
+  --gin-line: rgba(243, 234, 216, .16);
+  --gin-muted: #b9cdbf;
+}
+html[data-theme="dark"] .gin-opponent,
+html[data-theme="dark"] .gin-you { background: linear-gradient(180deg, #1b352a, #13261e); }
+html[data-theme="dark"] .gin-center { background: #102019; }
+html[data-theme="dark"] .gin-result {
+  border-color: #3b5548;
+  background: linear-gradient(135deg, #1a3025, #14261e);
+  box-shadow: inset 0 0 0 1px #ffffff12;
+  color: #f3ead8;
+}
+html[data-theme="dark"] .gin-result-line,
+html[data-theme="dark"] .gin-result-scores,
+html[data-theme="dark"] .gin-report { color: #d2e2d7; }
+html[data-theme="dark"] .gin-report {
+  border-color: #355043;
+  background: #ffffff0d;
+}
+html[data-theme="dark"] .gin-report strong { color: #f3ead8; }
+html[data-theme="dark"] .gin-result .gin-result-action { border-color: #efd499; background: #efd499; color: #232b1c; }
+html[data-theme="dark"] .gin-result .gin-result-action:hover { background: #f7e3b4; }
+html[data-theme="dark"] .gin-result :focus-visible { outline-color: #ffda86; }
+html[data-theme="dark"] .gin-btn { background: #244334; border-color: rgba(243, 234, 216, .28); }
+html[data-theme="dark"] .gin-btn:hover { background: #305544; }
+html[data-theme="dark"] .gin-btn.is-primary { background: var(--gin-gold); color: #232b1c; }
+html[data-theme="dark"] .gin-pile .playing-card.gin-empty { color: #b9cdbf; border-color: #7e9b88; }
+html[data-theme="dark"] .gin-hand .playing-card:not(:disabled),
+html[data-theme="dark"] .gin-pile .playing-card:not(:disabled) { touch-action: none; }

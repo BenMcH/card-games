@@ -1,3 +1,5 @@
+import { initSoundControl, initThemeControl } from './games/feedback.js';
+
 const classics = () => import('./games/classics.js');
 const patience = () => import('./games/patience.js');
 const bots = () => import('./games/bots.js');
@@ -5,13 +7,13 @@ const bots = () => import('./games/bots.js');
 const games = [
   { id: 'klondike', name: 'Solitaire', style: 'fern', symbol: '♠', rank: 'K', tag: 'Klondike',
     description: 'The familiar seven columns. Build each suit from ace to king.', module: classics, mount: 'mountKlondike', rules: 'klondikeRules' },
-  { id: 'spider', name: 'Spider Solitaire', style: 'plum', symbol: '♣', rank: 'Q', tag: 'Challenge',
+  { id: 'spider', name: 'Spider Solitaire', style: 'plum', symbol: '♣', rank: 'Q',
     description: 'Build complete runs from king to ace across ten columns.', module: patience, mount: 'mountSpider', rules: 'spiderRules' },
-  { id: 'freecell', name: 'FreeCell', style: 'ink', symbol: '♦', rank: 'A', tag: 'Strategy',
+  { id: 'freecell', name: 'FreeCell', style: 'ink', symbol: '♦', rank: 'A',
     description: 'See every card and use four open cells to untangle the deal.', module: classics, mount: 'mountFreeCell', rules: 'freecellRules' },
-  { id: 'pyramid', name: 'Pyramid', style: 'clay', symbol: '♦', rank: '7', tag: 'Quick play',
+  { id: 'pyramid', name: 'Pyramid', style: 'clay', symbol: '♦', rank: '7',
     description: 'Pair cards that add to 13 to take down the pyramid.', module: patience, mount: 'mountPyramid', rules: 'pyramidRules' },
-  { id: 'tripeaks', name: 'TriPeaks', style: 'fern', symbol: '♠', rank: 'J', tag: 'Quick play',
+  { id: 'tripeaks', name: 'TriPeaks', style: 'fern', symbol: '♠', rank: 'J',
     description: 'Clear three peaks by stepping one rank up or down.', module: patience, mount: 'mountTripeaks', rules: 'tripeaksRules' },
   { id: 'crazy-eights', name: 'Crazy Eights', style: 'clay', symbol: '♣', rank: '8', tag: '1 computer opponent', bot: true,
     description: 'Match rank or suit, play wild eights, and empty your hand first.', module: bots, mount: 'mountCrazyEights', rules: 'crazyEightsRules' },
@@ -26,6 +28,8 @@ const dialog = document.querySelector('#dialog');
 const dialogTitle = document.querySelector('#dialog-title');
 const dialogBody = document.querySelector('#dialog-body');
 const installButton = document.querySelector('#install');
+initSoundControl(document.querySelector('#sound-toggle'));
+initThemeControl(document.querySelector('#theme-select'));
 let installPrompt;
 let filter = 'all';
 let cleanup;
@@ -83,14 +87,20 @@ function confirmNew(callback, won) {
 
 function tile(game) {
   const saved = read(game.id);
+  const inProgress = saved.snapshot && !saved.won;
+  const detail = inProgress
+    ? '<span class="tile-resume">In progress</span>'
+    : game.tag ? `<span class="tile-tag">${game.tag}</span>` : '';
   return `<a class="game-tile ${game.style}" href="#/${game.id}">
-    <span class="tile-art" aria-hidden="true">
-      <span class="tile-back"></span><span class="tile-face"><b>${game.rank}</b><span>${game.symbol}</span></span>
+    <span class="tile-top">
+      <span class="tile-art" aria-hidden="true">
+        <span class="tile-back"></span><span class="tile-face"><b>${game.rank}</b><span>${game.symbol}</span></span>
+      </span>
+      <span class="tile-arrow" aria-hidden="true">→</span>
     </span>
-    <span class="tile-copy"><span class="tile-tag">${game.tag}</span><strong>${game.name}</strong>
-    <span class="tile-description">${game.description}</span></span>
-    <span class="tile-arrow" aria-hidden="true">→</span>
-    ${saved.snapshot && !saved.won ? '<span class="tile-resume">In progress</span>' : ''}
+    <strong class="tile-title">${game.name}</strong>
+    <span class="tile-description">${game.description}</span>
+    ${detail}
   </a>`;
 }
 
@@ -104,16 +114,11 @@ function lobby() {
   main.innerHTML = `
     <section class="hero" aria-labelledby="home-heading">
       <div class="hero-copy">
-        <h1 id="home-heading">Pull up<br>a chair.</h1>
-        <p>Eight classic card games for a little friendly competition or a quiet moment to yourself.</p>
+        <h1 id="home-heading">Pull up a chair.</h1>
+        <p>Eight classic card games to play on your own or against the computer.</p>
         <a class="primary hero-button" href="#/${recent?.id ?? 'klondike'}">${recent ? `Resume ${recent.name}` : 'Play Solitaire'} <span aria-hidden="true">→</span></a>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="hero-orbit"></div>
-        <div class="hero-card hero-back"></div>
-        <div class="hero-card hero-heart"><span>A<br>♥</span><b>♥</b><span>A<br>♥</span></div>
-        <div class="hero-card hero-spade"><span>K<br>♠</span><b>♠</b><span>K<br>♠</span></div>
-      </div>
+      <img class="hero-art" src="./assets/card-table.webp" alt="" width="1140" height="760" fetchpriority="high">
     </section>
     <section class="catalog" aria-labelledby="catalog-heading">
       <div class="catalog-head">
