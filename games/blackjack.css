@@ -1,0 +1,338 @@
+/* Blackjack — all selectors are namespaced under .bj. */
+
+.bj {
+  --bj-card-w: clamp(46px, 11.5vw, 62px);
+  --bj-cream: #fff6e2;
+  --bj-gold: #efd499;
+  --bj-line: #ffffff26;
+  --bj-muted: #cbdcd0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--bj-cream);
+  font-variant-numeric: tabular-nums;
+}
+.bj:focus { outline: none; }
+.bj *,
+.bj *::before,
+.bj *::after { box-sizing: border-box; }
+.bj button {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.bj .playing-card:disabled { opacity: 1; }
+
+.bj-table {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--bj-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #213d31cc, #1a3128cc);
+}
+
+.bj-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.bj-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--bj-line);
+  border-radius: 999px;
+  color: var(--bj-muted);
+  font-size: .7rem;
+  font-weight: 750;
+  letter-spacing: .02em;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.bj-chip b {
+  color: var(--bj-cream);
+  font-weight: 800;
+}
+
+.bj-side {
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--bj-line);
+  border-radius: 12px;
+  background: #183027cc;
+}
+.bj-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+.bj-who {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+.bj-name {
+  font: 500 1.08rem/1.1 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.02em;
+}
+.bj-tag {
+  padding: 2px 7px;
+  border: 1px solid var(--bj-line);
+  border-radius: 999px;
+  color: var(--bj-muted);
+  font-size: .62rem;
+  font-weight: 750;
+  letter-spacing: .08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.bj-total {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bj-gold);
+  color: #24301f;
+  font-size: .72rem;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.bj-hand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: calc(var(--bj-card-w) * 1.4);
+  padding: 4px 0 2px;
+}
+.bj-hand .playing-card {
+  flex: 0 0 var(--bj-card-w);
+  width: var(--bj-card-w);
+  box-shadow: 0 3px 6px #0d1f1866;
+}
+
+.bj-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--bj-line);
+  border-radius: 12px;
+  background: #183027cc;
+  text-align: center;
+}
+.bj-prompt {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--bj-cream);
+  font-size: .82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.bj-empty {
+  display: grid;
+  place-items: center;
+  min-height: clamp(112px, 22vw, 168px);
+  border: 1px dashed #ffffff2e;
+  border-radius: 12px;
+}
+.bj-empty .playing-card {
+  width: var(--bj-card-w);
+  box-shadow: 2px 2px 0 #13261f, 4px 4px 0 #0d1d17, 0 2px 3px #10251c45;
+}
+
+.bj-bet-panel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bj-chip-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #ffffff40;
+  border-radius: 999px;
+  background: #345344;
+  color: #fff8e8;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.bj-chip-btn:hover:not(:disabled) { background: #476957; }
+.bj-chip-btn:disabled { opacity: .4; }
+.bj-bet-value {
+  min-width: 86px;
+  padding: 6px 10px;
+  border: 1px solid var(--bj-line);
+  border-radius: 9px;
+  background: #ffffff0b;
+  color: var(--bj-cream);
+  font-size: .9rem;
+  font-weight: 800;
+}
+
+.bj-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.bj-actions .bj-btn {
+  flex: 1 1 105px;
+  max-width: 200px;
+}
+.bj-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 16px;
+  border: 1px solid #ffffff40;
+  border-radius: 9px;
+  background: #345344;
+  color: #fff8e8;
+  font-weight: 700;
+  font-size: .86rem;
+  line-height: 1.15;
+  text-align: center;
+}
+.bj-btn:hover:not(:disabled) { background: #476957; }
+.bj-btn:active:not(:disabled) { transform: translateY(1px); }
+.bj-btn.is-primary {
+  border-color: transparent;
+  background: var(--bj-gold);
+  color: #26301f;
+}
+.bj-btn.is-primary:hover:not(:disabled) { background: #f7e3b4; }
+.bj-btn:disabled { opacity: .45; }
+.bj-btn.is-hint {
+  outline: 3px solid #ffb347;
+  outline-offset: 2px;
+}
+
+.bj-result {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid #d8c79f;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #fbf1db, #ecd9b0);
+  box-shadow: inset 0 0 0 1px #ffffff66;
+  color: #172b23;
+  text-align: left;
+}
+.bj-result.is-win { border-left: 6px solid #2f7a57; }
+.bj-result.is-loss { border-left: 6px solid #a4472f; }
+.bj-result.is-push { border-left: 6px solid #8b7a4d; }
+.bj-result-headline {
+  margin: 0;
+  font: 500 clamp(1.16rem, 3vw, 1.42rem)/1.15 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.02em;
+}
+.bj-result-line {
+  margin: 0;
+  color: #33443b;
+  font-size: .8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.bj-result .bj-result-action {
+  justify-self: start;
+  margin-top: 4px;
+  padding-inline: 20px;
+  border-color: #203c31;
+  background: #203c31;
+  color: #fff6e2;
+}
+.bj-result .bj-result-action:hover { background: #2d5142; }
+.bj-result :focus-visible {
+  outline: 3px solid #ab471d;
+  outline-offset: 3px;
+}
+
+/* Focus styles for the green table */
+.bj .bj-btn:focus-visible,
+.bj .bj-chip-btn:focus-visible {
+  outline: 3px solid #ffe7ad;
+  outline-offset: 2px;
+}
+
+@media (max-width: 620px) {
+  .bj { --bj-card-w: clamp(41px, 12vw, 54px); }
+  .bj-table { gap: 7px; padding: 8px; border-radius: 11px; }
+  .bj-side,
+  .bj-center { padding: 7px 8px; border-radius: 10px; }
+  .bj-name { font-size: 1rem; }
+  .bj-total { font-size: .67rem; padding: 2px 8px; }
+  .bj-tag { font-size: .57rem; }
+  .bj-prompt { font-size: .77rem; }
+  .bj-hand { gap: 5px; }
+  .bj-actions .bj-btn { flex-basis: 96px; min-height: 48px; padding-inline: 10px; }
+  .bj-result { padding: 9px 10px; }
+  .bj-result .bj-result-action { justify-self: stretch; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bj *,
+  .bj *::before,
+  .bj *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Dark theme */
+html[data-theme="dark"] .bj {
+  --bj-cream: #f3ead8;
+  --bj-gold: #efd499;
+  --bj-line: rgba(243, 234, 216, .16);
+  --bj-muted: #b9cdbf;
+}
+html[data-theme="dark"] .bj-table {
+  background: linear-gradient(180deg, #1b352a, #13261e);
+}
+html[data-theme="dark"] .bj-side,
+html[data-theme="dark"] .bj-center { background: #102019; }
+html[data-theme="dark"] .bj-result {
+  border-color: #3b5548;
+  background: linear-gradient(135deg, #1a3025, #14261e);
+  box-shadow: inset 0 0 0 1px #ffffff12;
+  color: #f3ead8;
+}
+html[data-theme="dark"] .bj-result-line { color: #d2e2d7; }
+html[data-theme="dark"] .bj-result .bj-result-action {
+  border-color: #efd499;
+  background: #efd499;
+  color: #232b1c;
+}
+html[data-theme="dark"] .bj-result .bj-result-action:hover { background: #f7e3b4; }
+html[data-theme="dark"] .bj-result :focus-visible { outline-color: #ffda86; }
+html[data-theme="dark"] .bj-btn { background: #244334; border-color: rgba(243, 234, 216, .28); }
+html[data-theme="dark"] .bj-btn:hover:not(:disabled) { background: #305544; }
+html[data-theme="dark"] .bj-btn.is-primary { background: var(--bj-gold); color: #232b1c; }
+html[data-theme="dark"] .bj-chip-btn { background: #244334; border-color: rgba(243, 234, 216, .28); }
+html[data-theme="dark"] .bj-chip-btn:hover:not(:disabled) { background: #305544; }

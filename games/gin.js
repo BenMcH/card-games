@@ -1,5 +1,5 @@
 import { deck, cardButton, cardName, suits, rankLabel } from './cards.js';
-import { feedback, installDrag } from './feedback.js?v=6';
+import { feedback, installDrag } from './feedback.js?v=7';
 
 export const ginRules = [
   'Gin Rummy is a two-player game. You play against Mia, a computer opponent. Each round uses one standard 52-card deck, and the first player to reach 100 points wins the match.',

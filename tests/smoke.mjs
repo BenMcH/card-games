@@ -22,6 +22,7 @@ const games = {
   gin: 'Gin Rummy',
   trash: 'Trash',
   'rummy-relay': 'Rummy Relay',
+  blackjack: 'Blackjack',
 };
 const prefix = '/card-games/';
 const mime = {
@@ -221,6 +222,25 @@ function rummyFixture({ round = 1, starter = 'player', turn = 'player', phase = 
   };
 }
 
+function blackjackFixture({ bankroll = 180, bet = 20, hand: handSpec, dealer: dealerSpec, drawOrder = [], phase = 'player', outcome = null }) {
+  const pool = makePool();
+  const hand = handSpec.map(([suit, rank]) => pool.take(suit, rank));
+  const dealer = dealerSpec.map(([suit, rank]) => pool.take(suit, rank));
+  const top = drawOrder.map(([suit, rank]) => pool.take(suit, rank)).reverse();
+  const deck = [...pool.rest(), ...top];
+  return {
+    v: 1,
+    game: 'blackjack',
+    phase,
+    bankroll,
+    bet,
+    hand,
+    dealer,
+    deck,
+    outcome,
+  };
+}
+
 async function seedGame(context, slug, snapshot) {
   await context.addInitScript(({ key, snapshot }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ snapshot }));
@@ -268,7 +288,7 @@ test('the catalog filters and opens a game with the keyboard', async () => {
     await catalog.getByRole('button', { name: 'Solitaire', exact: true }).press('Enter');
     assert.equal(await links.count(), 5);
     await catalog.getByRole('button', { name: 'Play a bot' }).press('Enter');
-    assert.equal(await links.count(), 5);
+    assert.equal(await links.count(), 6);
     await links.filter({ hasText: 'Crazy Eights' }).press('Enter');
     await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
     assert.equal(new URL(page.url()).hash, '#/crazy-eights');
@@ -990,6 +1010,143 @@ test('Rummy Relay resumes a mid-turn opponent claim and lets the bot claim an op
     assert.equal(done.result.contractId, 'stair');
     assert.equal(done.contracts.find((item) => item.id === 'stair').ownedBy, 'bot');
     assertFullDeck([...done.playerHand, ...done.botHand, ...done.stock, ...done.discard], 'Rummy Relay bot claim');
+  });
+});
+
+test('Blackjack deals a natural, pays 3 to 2, and saves bankroll and bets', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    await context.addInitScript(() => { Math.random = () => 0; });
+    await openGame(page, 'blackjack');
+    const initial = await snapshot(page, 'blackjack');
+    assert.equal(initial.phase, 'bet');
+    assert.equal(initial.bankroll, 200);
+    assert.equal(initial.bet, 20);
+    const deal = page.getByRole('button', { name: 'Deal for $20', exact: true });
+    await deal.waitFor();
+    await page.getByRole('button', { name: 'Increase bet by $10' }).tap();
+    const raised = await changedSnapshot(page, 'blackjack', initial);
+    assert.equal(raised.bet, 30);
+    await page.getByRole('button', { name: 'Decrease bet by $10' }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.bet === 20;
+    });
+    await page.getByRole('button', { name: 'Deal for $20', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'roundOver';
+    });
+    const done = await snapshot(page, 'blackjack');
+    assert.equal(done.outcome.result, 'blackjack');
+    assert.equal(done.outcome.net, 30);
+    assert.equal(done.bankroll, 230);
+    assert.equal(done.hand.length, 2);
+    assert.equal(done.dealer.length, 2);
+    assertFullDeck([...done.hand, ...done.dealer, ...done.deck], 'Blackjack natural');
+    await page.reload();
+    await page.getByRole('heading', { name: /Blackjack! You win \$30/i }).waitFor({ timeout: 5000 });
+    assert.equal((await snapshot(page, 'blackjack')).bankroll, 230);
+    await page.getByRole('button', { name: 'Next hand' }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'bet';
+    });
+    const next = await snapshot(page, 'blackjack');
+    assert.equal(next.bankroll, 230);
+    assert.equal(next.bet, 20);
+    assert.equal(next.hand.length, 0);
+    assert.equal(next.deck.length, 0);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    assert.equal((await snapshot(page, 'blackjack')).phase, 'bet');
+  });
+});
+
+test('Blackjack hits into a bust, undoes the card, and lets the dealer draw and bust', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const fixture = blackjackFixture({
+      hand: [['S', 10], ['H', 8]],
+      dealer: [['C', 10], ['D', 6]],
+      drawOrder: [['D', 10]],
+    });
+    assertFullDeck([...fixture.hand, ...fixture.dealer, ...fixture.deck], 'Blackjack fixture');
+    await seedGame(context, 'blackjack', fixture);
+    await openGame(page, 'blackjack');
+    const initial = await snapshot(page, 'blackjack');
+    assert.equal(initial.phase, 'player');
+    assert.equal(await page.locator('#game-board .bj-dealer-hand .card-back').count(), 1);
+    await page.getByRole('button', { name: 'Hit', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'roundOver';
+    });
+    const busted = await snapshot(page, 'blackjack');
+    assert.equal(busted.hand.length, 3);
+    assert.equal(busted.outcome.result, 'loss');
+    assert.equal(busted.outcome.net, -20);
+    assert.equal(busted.bankroll, 180);
+    assert.match(busted.outcome.headline, /Bust/i);
+    await page.getByRole('button', { name: /Undo/ }).tap();
+    const undone = await changedSnapshot(page, 'blackjack', busted);
+    assert.equal(undone.phase, 'player');
+    assert.equal(undone.hand.length, 2);
+    assert.equal(undone.bankroll, 180);
+    await page.getByRole('button', { name: 'Stand', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'roundOver';
+    }, null, { timeout: 5000 });
+    const settled = await snapshot(page, 'blackjack');
+    assert.equal(settled.dealer.length, 3);
+    assert.equal(settled.outcome.result, 'win');
+    assert.equal(settled.bankroll, 220);
+    assert.match(settled.outcome.headline, /Dealer busts/i);
+    await page.reload();
+    await page.getByRole('heading', { name: /Dealer busts! You win \$20/i }).waitFor({ timeout: 5000 });
+  });
+});
+
+test('Blackjack doubles down for a doubled payout and pushes on equal totals', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const fixture = blackjackFixture({
+      hand: [['S', 6], ['H', 5]],
+      dealer: [['C', 10], ['D', 6]],
+      drawOrder: [['S', 10], ['D', 4]],
+    });
+    await seedGame(context, 'blackjack', fixture);
+    await openGame(page, 'blackjack');
+    await page.getByRole('button', { name: 'Double down ($20)', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'roundOver';
+    }, null, { timeout: 5000 });
+    const doubled = await snapshot(page, 'blackjack');
+    assert.equal(doubled.bet, 40);
+    assert.equal(doubled.hand.length, 3);
+    assert.equal(doubled.dealer.length, 3);
+    assert.equal(doubled.outcome.result, 'win');
+    assert.equal(doubled.outcome.net, 40);
+    assert.equal(doubled.bankroll, 240);
+
+    const pushFixture = blackjackFixture({
+      hand: [['S', 10], ['H', 8]],
+      dealer: [['C', 9], ['D', 9]],
+    });
+    await page.evaluate((snapshot) => {
+      localStorage.setItem('card-table:game:blackjack', JSON.stringify({ snapshot }));
+    }, pushFixture);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Stand', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'roundOver';
+    }, null, { timeout: 5000 });
+    const pushed = await snapshot(page, 'blackjack');
+    assert.equal(pushed.outcome.result, 'push');
+    assert.equal(pushed.outcome.net, 0);
+    assert.equal(pushed.bankroll, 200);
+    assert.match(pushed.outcome.headline, /Push/i);
   });
 });
 

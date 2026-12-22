@@ -1,6 +1,6 @@
 # Card Table
 
-Ten card games in a mobile-friendly, ad-free browser app. Play Klondike Solitaire, Spider Solitaire, FreeCell, Pyramid, or TriPeaks on your own, or play Crazy Eights, Hearts, Gin Rummy, Trash, and Rummy Relay against computer opponents. Each game has a rules guide in the game toolbar. Sound, haptics, and color theme preferences are shared across every game.
+Eleven card games in a mobile-friendly, ad-free browser app. Play Klondike Solitaire, Spider Solitaire, FreeCell, Pyramid, or TriPeaks on your own, or play Blackjack, Crazy Eights, Hearts, Gin Rummy, Trash, and Rummy Relay against computer opponents. Each game has a rules guide in the game toolbar. Sound, haptics, and color theme preferences are shared across every game.
 
 The app saves your current deals on this device. You can add it to your home screen and play offline after your first online visit finishes loading. It has no advertising, accounts, analytics, external assets, or backend.
 

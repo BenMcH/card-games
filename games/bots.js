@@ -1,5 +1,5 @@
 import { deck, shuffle, cardButton } from './cards.js';
-import { feedback, installDrag } from './feedback.js?v=6';
+import { feedback, installDrag } from './feedback.js?v=7';
 
 const SUIT_KEYS = ['S', 'H', 'D', 'C'];
 const SUIT_ORDER = ['C', 'D', 'S', 'H'];
