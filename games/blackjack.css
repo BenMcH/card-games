@@ -123,6 +123,11 @@
   box-shadow: 0 3px 6px #0d1f1866;
 }
 
+.bj-bonus {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
 .bj-center {
   display: flex;
   flex-direction: column;
@@ -153,6 +158,32 @@
 .bj-empty .playing-card {
   width: var(--bj-card-w);
   box-shadow: 2px 2px 0 #13261f, 4px 4px 0 #0d1d17, 0 2px 3px #10251c45;
+}
+
+.bj-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bj-choices .playing-card {
+  flex: 0 0 var(--bj-card-w);
+  width: var(--bj-card-w);
+  box-shadow: 0 3px 6px #0d1f1866;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.bj-choices .bj-choice:not(:disabled):hover { transform: translateY(-4px); }
+.bj-choices .bj-choice:not(:disabled):active { transform: translateY(-1px); }
+.bj-choices .bj-choice.is-selected {
+  outline: 3px solid var(--bj-gold);
+  outline-offset: 2px;
+}
+.bj-choices .playing-card:focus-visible {
+  outline: 3px solid #ffe7ad;
+  outline-offset: 3px;
+  z-index: 2;
 }
 
 .bj-bet-panel {
@@ -269,6 +300,20 @@
   color: #fff6e2;
 }
 .bj-result .bj-result-action:hover { background: #2d5142; }
+.bj-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.bj-result .bj-result-secondary {
+  min-height: 46px;
+  padding-inline: 16px;
+  border: 1px solid #203c31;
+  background: transparent;
+  color: #172b23;
+}
+.bj-result .bj-result-secondary:hover:not(:disabled) { background: #ffffff6b; }
 .bj-result :focus-visible {
   outline: 3px solid #ab471d;
   outline-offset: 3px;
@@ -330,6 +375,12 @@ html[data-theme="dark"] .bj-result .bj-result-action {
   color: #232b1c;
 }
 html[data-theme="dark"] .bj-result .bj-result-action:hover { background: #f7e3b4; }
+html[data-theme="dark"] .bj-result .bj-result-secondary {
+  border-color: #efd499;
+  background: transparent;
+  color: #f3ead8;
+}
+html[data-theme="dark"] .bj-result .bj-result-secondary:hover:not(:disabled) { background: #ffffff14; }
 html[data-theme="dark"] .bj-result :focus-visible { outline-color: #ffda86; }
 html[data-theme="dark"] .bj-btn { background: #244334; border-color: rgba(243, 234, 216, .28); }
 html[data-theme="dark"] .bj-btn:hover:not(:disabled) { background: #305544; }

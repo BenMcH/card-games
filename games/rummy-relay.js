@@ -1,5 +1,5 @@
 import { deck, shuffle, cardButton, cardName, suits, rankLabel } from './cards.js';
-import { feedback, installDrag } from './feedback.js?v=7';
+import { feedback, installDrag } from './feedback.js?v=8';
 
 const BOT_NAME = 'Remy';
 const HAND_SIZE = 8;

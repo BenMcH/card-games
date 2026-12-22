@@ -1054,6 +1054,7 @@ test('Blackjack deals a natural, pays 3 to 2, and saves bankroll and bets', asyn
     const next = await snapshot(page, 'blackjack');
     assert.equal(next.bankroll, 230);
     assert.equal(next.bet, 20);
+    assert.equal(next.wager, 0);
     assert.equal(next.hand.length, 0);
     assert.equal(next.deck.length, 0);
     await page.reload();
@@ -1121,12 +1122,22 @@ test('Blackjack doubles down for a doubled payout and pushes on equal totals', a
       return state?.phase === 'roundOver';
     }, null, { timeout: 5000 });
     const doubled = await snapshot(page, 'blackjack');
-    assert.equal(doubled.bet, 40);
+    assert.equal(doubled.bet, 20);
+    assert.equal(doubled.wager, 40);
     assert.equal(doubled.hand.length, 3);
     assert.equal(doubled.dealer.length, 3);
     assert.equal(doubled.outcome.result, 'win');
     assert.equal(doubled.outcome.net, 40);
     assert.equal(doubled.bankroll, 240);
+    await page.getByRole('button', { name: 'Next hand' }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'bet';
+    });
+    const afterDouble = await snapshot(page, 'blackjack');
+    assert.equal(afterDouble.bet, 20, 'Double down does not change the default bet');
+    assert.equal(afterDouble.wager, 0);
+    assert.equal(afterDouble.bankroll, 240);
 
     const pushFixture = blackjackFixture({
       hand: [['S', 10], ['H', 8]],
@@ -1147,6 +1158,80 @@ test('Blackjack doubles down for a doubled payout and pushes on equal totals', a
     assert.equal(pushed.outcome.net, 0);
     assert.equal(pushed.bankroll, 200);
     assert.match(pushed.outcome.headline, /Push/i);
+  });
+});
+
+test('Blackjack offers a High Card bonus to earn chips when out of money', async () => {
+  await withPage({ width: 390, height: 844 }, async (page, context) => {
+    const broke = {
+      v: 1,
+      game: 'blackjack',
+      phase: 'bet',
+      bankroll: 5,
+      bet: 0,
+      wager: 0,
+      hand: [],
+      dealer: [],
+      deck: [],
+      outcome: null,
+      bonus: null,
+    };
+    await seedGame(context, 'blackjack', broke);
+    await openGame(page, 'blackjack');
+    assert.equal((await snapshot(page, 'blackjack')).bankroll, 5);
+    await page.getByRole('button', { name: 'Start over', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Play High Card', exact: true }).tap();
+    await page.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem('card-table:game:blackjack'))?.snapshot;
+      return state?.phase === 'bonus';
+    });
+    const entered = await snapshot(page, 'blackjack');
+    assert.equal(entered.bankroll, 5);
+    assert.equal(entered.bonus.choices.length, 3);
+    assert.equal(entered.bonus.picked, null);
+    assert.equal(await page.getByRole('button', { name: 'Pick card 1 of 3', exact: true }).count(), 1);
+
+    const rigBonus = (dealerRank, choiceRanks) => page.evaluate(({ dealerRank, choiceRanks }) => {
+      const key = 'card-table:game:blackjack';
+      const record = JSON.parse(localStorage.getItem(key));
+      record.snapshot.bonus = {
+        dealer: { id: 'fixture-dealer', rank: dealerRank, suit: 'D' },
+        choices: choiceRanks.map((rank, index) => ({ id: `fixture-${index}`, rank, suit: ['S', 'H', 'C'][index] })),
+        picked: null,
+        outcome: null,
+      };
+      localStorage.setItem(key, JSON.stringify(record));
+    }, { dealerRank, choiceRanks });
+
+    await rigBonus(5, [2, 10, 7]);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Pick card 1 of 3', exact: true }).tap();
+    const lost = await snapshot(page, 'blackjack');
+    assert.equal(lost.bonus.outcome, 'lose');
+    assert.equal(lost.bankroll, 5);
+    await page.getByRole('button', { name: 'Try again', exact: true }).tap();
+    const retried = await changedSnapshot(page, 'blackjack', lost);
+    assert.equal(retried.bonus.picked, null);
+    assert.equal(retried.bankroll, 5);
+
+    await rigBonus(5, [10, 2, 7]);
+    await page.reload();
+    await page.locator('#game-board .playing-card').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Pick card 1 of 3', exact: true }).tap();
+    const won = await snapshot(page, 'blackjack');
+    assert.equal(won.bonus.outcome, 'win');
+    assert.equal(won.bankroll, 25);
+    await page.reload();
+    await page.getByRole('heading', { name: /You won \$20/i }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Back to table', exact: true }).tap();
+    const back = await snapshot(page, 'blackjack');
+    assert.equal(back.phase, 'bet');
+    assert.equal(back.bankroll, 25);
+    assert.equal(back.bet, 20);
+    assert.equal(back.wager, 0);
+    assert.equal(back.bonus, null);
+    await page.getByRole('button', { name: 'Deal for $20', exact: true }).waitFor();
   });
 });
 

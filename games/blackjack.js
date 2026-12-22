@@ -1,11 +1,12 @@
 import { deck, cardButton, suits, rankLabel, cardName } from './cards.js';
-import { feedback } from './feedback.js?v=7';
+import { feedback } from './feedback.js?v=8';
 
 const SUIT_KEYS = ['S', 'H', 'D', 'C'];
 const MIN_BET = 10;
 const MAX_BET = 100;
 const START_BANKROLL = 200;
 const DEFAULT_BET = 20;
+const BONUS_REWARD = 20;
 const HISTORY_LIMIT = 50;
 const DEALER_NAME = 'Dealer';
 
@@ -17,8 +18,9 @@ export const blackjackRules = [
   'When play continues, choose Hit to take another card, Stand to keep your total, or Double down to double your wager, take exactly one more card, and then stand. Double down is available only on your first two cards and only when your bankroll covers the extra wager.',
   'If your hand goes over 21, you bust and lose your wager immediately. If you reach exactly 21 after hitting, the game stands you automatically and the dealer takes their turn.',
   'The dealer reveals the face-down card and draws cards until their total is 17 or more. The dealer stands on all 17s, including soft 17. If the dealer busts, you win. Otherwise the higher total wins, and equal totals push so your wager is returned.',
-  'Winning hands pay even money, natural blackjack pays 3 to 2, and pushes return your bet. Your bankroll carries over between hands. If the bankroll drops below $10, start a new game for a fresh $200 bankroll.',
-  'Undo steps back through your actions in the current visit, Hint suggests a play using basic strategy, and New game starts over with a fresh $200 bankroll. Your bankroll and current hand are saved on this device.',
+  'Winning hands pay even money, natural blackjack pays 3 to 2, and pushes return your bet. Your chosen bet carries over to the next hand unchanged even after a double down, while your bankroll carries over between hands.',
+  'If your bankroll drops below $10, you can earn your way back in with a quick High Card bonus round. Beat the dealer’s face-up card with a higher card to earn $20, with ties and losses costing nothing. You can also start a new game for a fresh $200 bankroll at any time.',
+  'Undo steps back through your actions in the current visit, Hint suggests a play using basic strategy, and New game starts over with a fresh $200 bankroll. Your bankroll, current hand, and High Card bonus round are saved on this device.',
   'Controls: use the bet minus and plus buttons before dealing, then tap Deal, Hit, Stand, or Double down. Every action works with Tab, Enter, or Space and the game announces hand totals and results as you play.',
 ];
 
@@ -34,6 +36,7 @@ const isCard = card => Boolean(
 const isCardArray = cards => Array.isArray(cards) && cards.every(isCard);
 const cardText = card => `${rankLabel(card.rank)}${suits[card.suit]}`;
 const cardValue = card => (card.rank === 1 ? 11 : Math.min(card.rank, 10));
+const bonusCardValue = card => (card.rank === 1 ? 14 : card.rank);
 
 function handValue(cards) {
   let total = 0;
@@ -85,19 +88,48 @@ function allCardsUnique(cards) {
   return true;
 }
 
+function normalizeState(value) {
+  if (!value || typeof value !== 'object') return value;
+  const state = clone(value);
+  // Saves from before the double-down fix stored no separate hand wager.
+  if (!Number.isInteger(state.wager)) {
+    state.wager = state.phase === 'bet' || state.phase === 'bonus' ? 0 : state.bet;
+  }
+  if (!Object.prototype.hasOwnProperty.call(state, 'bonus')) state.bonus = null;
+  return state;
+}
+
 function isValidState(state) {
   if (!state || typeof state !== 'object' || state.v !== 1 || state.game !== 'blackjack') return false;
-  if (!['bet', 'player', 'dealer', 'roundOver'].includes(state.phase)) return false;
+  if (!['bet', 'player', 'dealer', 'roundOver', 'bonus'].includes(state.phase)) return false;
   if (!Number.isInteger(state.bankroll) || state.bankroll < 0) return false;
   if (!Number.isInteger(state.bet) || state.bet < 0) return false;
+  if (!Number.isInteger(state.wager) || state.wager < 0) return false;
   if (!isCardArray(state.hand) || !isCardArray(state.dealer) || !isCardArray(state.deck)) return false;
   if (state.outcome !== null && typeof state.outcome !== 'object') return false;
+  if (state.bonus !== null && typeof state.bonus !== 'object') return false;
+
+  if (state.phase === 'bonus') {
+    if (state.bet < 0) return false;
+    if (state.wager !== 0) return false;
+    if (state.hand.length || state.dealer.length || state.deck.length) return false;
+    if (state.outcome !== null) return false;
+    const bonus = state.bonus;
+    if (!bonus || !isCard(bonus.dealer) || !Array.isArray(bonus.choices) || bonus.choices.length !== 3 || !bonus.choices.every(isCard)) return false;
+    if (bonus.picked !== null && ![0, 1, 2].includes(bonus.picked)) return false;
+    if (bonus.outcome !== null && !['win', 'lose', 'tie'].includes(bonus.outcome)) return false;
+    if ((bonus.picked === null) !== (bonus.outcome === null)) return false;
+    return true;
+  }
+
+  if (state.bonus !== null) return false;
 
   if (state.phase === 'bet') {
+    if (state.wager !== 0) return false;
     if (state.hand.length || state.dealer.length || state.deck.length) return false;
     if (state.outcome !== null) return false;
   } else {
-    if (state.bet < MIN_BET) return false;
+    if (state.bet < MIN_BET || state.wager < MIN_BET) return false;
     if (state.hand.length < 2 || state.dealer.length < 2) return false;
     if (!allCardsUnique([...state.hand, ...state.dealer, ...state.deck])) return false;
   }
@@ -146,11 +178,20 @@ function createState() {
     phase: 'bet',
     bankroll: START_BANKROLL,
     bet: DEFAULT_BET,
+    wager: 0,
     hand: [],
     dealer: [],
     deck: [],
     outcome: null,
+    bonus: null,
   };
+}
+
+function createBonus() {
+  const cards = deck(1);
+  const dealer = cards.pop();
+  const choices = [cards.pop(), cards.pop(), cards.pop()];
+  return { dealer, choices, picked: null, outcome: null };
 }
 
 export function mountBlackjack(host, api = {}) {
@@ -194,7 +235,7 @@ export function mountBlackjack(host, api = {}) {
   function canDouble() {
     return state.phase === 'player' &&
       state.hand.length === 2 &&
-      state.bankroll >= state.bet && state.bet >= MIN_BET;
+      state.bankroll >= state.wager && state.wager >= MIN_BET;
   }
 
   function visibleDealerTotal() {
@@ -219,7 +260,7 @@ export function mountBlackjack(host, api = {}) {
     const dealerText = dealer.total > 21 ? `bust with ${dealer.total}` : `${dealer.total}${dealer.soft ? ' soft' : ''}`;
     const lines = [`Your hand: ${playerText}.`, `Dealer: ${dealerText}.`, ...notes];
     if (state.bankroll < MIN_BET) {
-      lines.push(`You’re out of chips. Start over for a fresh $${START_BANKROLL} bankroll.`);
+      lines.push(`You’re out of chips. Win a High Card bonus round to get back in, or start over for a fresh $${START_BANKROLL} bankroll.`);
     }
     return lines;
   }
@@ -227,7 +268,7 @@ export function mountBlackjack(host, api = {}) {
   function finishOutcome(result, { headline, notes = [] } = {}) {
     clearTimer();
     hint = null;
-    const bet = state.bet;
+    const bet = state.wager;
     let payout = 0;
     let net = 0;
     if (result === 'win') {
@@ -254,7 +295,7 @@ export function mountBlackjack(host, api = {}) {
     else if (result === 'push') feedback('select');
     else feedback('invalid');
     save();
-    render({ focusKey: state.bankroll < MIN_BET ? 'new-game' : 'next-hand' });
+    render({ focusKey: state.bankroll < MIN_BET ? 'bonus' : 'next-hand' });
     announce(`${state.outcome.headline} ${state.outcome.lines.join(' ')}`);
   }
 
@@ -270,6 +311,7 @@ export function mountBlackjack(host, api = {}) {
     pushHistory();
     clearTimer();
     hint = null;
+    state.wager = state.bet;
     state.bankroll -= state.bet;
     state.deck = deck(1);
     const draw = () => state.deck.pop();
@@ -285,9 +327,9 @@ export function mountBlackjack(host, api = {}) {
       if (player.blackjack && dealer.blackjack) {
         finishOutcome('push', { headline: 'Push. Both have blackjack.' });
       } else if (player.blackjack) {
-        finishOutcome('blackjack', { headline: `Blackjack! You win $${(state.bet * 3) / 2}.` });
+        finishOutcome('blackjack', { headline: `Blackjack! You win $${(state.wager * 3) / 2}.` });
       } else {
-        finishOutcome('loss', { headline: `Dealer has blackjack. You lose $${state.bet}.` });
+        finishOutcome('loss', { headline: `Dealer has blackjack. You lose $${state.wager}.` });
       }
       return;
     }
@@ -315,7 +357,7 @@ export function mountBlackjack(host, api = {}) {
     const value = handValue(state.hand);
     if (value.total > 21) {
       finishOutcome('loss', {
-        headline: `Bust! You lose $${state.bet}.`,
+        headline: `Bust! You lose $${state.wager}.`,
         notes: [`You drew ${cardText(card)}.`],
       });
       return;
@@ -352,13 +394,13 @@ export function mountBlackjack(host, api = {}) {
     pushHistory();
     clearTimer();
     hint = null;
-    state.bankroll -= state.bet;
-    state.bet *= 2;
+    state.bankroll -= state.wager;
+    state.wager *= 2;
     const card = state.deck.pop();
     if (!card) {
       history.pop();
-      state.bet /= 2;
-      state.bankroll += state.bet;
+      state.wager /= 2;
+      state.bankroll += state.wager;
       feedback('invalid');
       announce('The deck is empty.');
       return;
@@ -367,7 +409,7 @@ export function mountBlackjack(host, api = {}) {
     const value = handValue(state.hand);
     if (value.total > 21) {
       finishOutcome('loss', {
-        headline: `Bust! You lose $${state.bet}.`,
+        headline: `Bust! You lose $${state.wager}.`,
         notes: [`You doubled down and drew ${cardText(card)}.`],
       });
       return;
@@ -419,13 +461,13 @@ export function mountBlackjack(host, api = {}) {
     const player = handValue(state.hand);
     const dealer = handValue(state.dealer);
     if (dealer.total > 21) {
-      finishOutcome('win', { headline: `Dealer busts! You win $${state.bet}.` });
+      finishOutcome('win', { headline: `Dealer busts! You win $${state.wager}.` });
     } else if (player.total > dealer.total) {
-      finishOutcome('win', { headline: `You win $${state.bet}!` });
+      finishOutcome('win', { headline: `You win $${state.wager}!` });
     } else if (player.total < dealer.total) {
-      finishOutcome('loss', { headline: `Dealer wins. You lose $${state.bet}.` });
+      finishOutcome('loss', { headline: `Dealer wins. You lose $${state.wager}.` });
     } else {
-      finishOutcome('push', { headline: `Push. Your $${state.bet} bet is returned.` });
+      finishOutcome('push', { headline: `Push. Your $${state.wager} bet is returned.` });
     }
   }
 
@@ -451,6 +493,75 @@ export function mountBlackjack(host, api = {}) {
     announce(`Bet set to $${state.bet}.`);
   }
 
+  function startBonus() {
+    if (state.bankroll >= MIN_BET) return;
+    clearTimer();
+    hint = null;
+    history = [];
+    state.hand = [];
+    state.dealer = [];
+    state.deck = [];
+    state.outcome = null;
+    state.wager = 0;
+    state.phase = 'bonus';
+    state.bonus = createBonus();
+    feedback('draw');
+    save();
+    render({ focusKey: 'bonus-choice-0' });
+    announce(`High Card bonus. Beat the dealer’s ${cardText(state.bonus.dealer)} to earn $${BONUS_REWARD}. Pick a card.`);
+  }
+
+  function pickBonus(index) {
+    if (state.phase !== 'bonus' || !state.bonus || state.bonus.picked !== null) return;
+    if (![0, 1, 2].includes(index)) return;
+    const bonus = state.bonus;
+    const picked = bonus.choices[index];
+    bonus.picked = index;
+    const player = bonusCardValue(picked);
+    const dealer = bonusCardValue(bonus.dealer);
+    if (player > dealer) {
+      bonus.outcome = 'win';
+      state.bankroll += BONUS_REWARD;
+      feedback('win');
+    } else if (player < dealer) {
+      bonus.outcome = 'lose';
+      feedback('invalid');
+    } else {
+      bonus.outcome = 'tie';
+      feedback('select');
+    }
+    save();
+    render({ focusKey: bonus.outcome === 'win' ? 'bonus-finish' : 'bonus-retry' });
+    const message = bonus.outcome === 'win'
+      ? `You won $${BONUS_REWARD}! Your ${cardText(picked)} beats the dealer’s ${cardText(bonus.dealer)}.`
+      : bonus.outcome === 'tie'
+        ? `Tie. Your ${cardText(picked)} matches the dealer’s ${cardText(bonus.dealer)}. Try again.`
+        : `Dealer’s ${cardText(bonus.dealer)} beats your ${cardText(picked)}. Try again—it costs nothing.`;
+    announce(message);
+  }
+
+  function retryBonus() {
+    if (state.phase !== 'bonus' || !state.bonus || state.bonus.picked === null) return;
+    state.bonus = createBonus();
+    feedback('draw');
+    save();
+    render({ focusKey: 'bonus-choice-0' });
+    announce(`Try again. Beat the dealer’s ${cardText(state.bonus.dealer)} to earn $${BONUS_REWARD}. Pick a card.`);
+  }
+
+  function finishBonus() {
+    if (state.phase !== 'bonus' || state.bonus?.outcome !== 'win') return;
+    clearTimer();
+    hint = null;
+    state.bonus = null;
+    state.phase = 'bet';
+    state.wager = 0;
+    state.bet = clampBet(state.bet || DEFAULT_BET, state.bankroll);
+    save();
+    render({ focusKey: 'deal' });
+    announce(`Welcome back to the table. Bankroll $${state.bankroll}. Place your bet and deal.`);
+  }
+
   function nextHand() {
     if (state.phase !== 'roundOver') return;
     clearTimer();
@@ -460,13 +571,15 @@ export function mountBlackjack(host, api = {}) {
     state.dealer = [];
     state.deck = [];
     state.outcome = null;
+    state.bonus = null;
+    state.wager = 0;
     state.phase = 'bet';
     state.bet = clampBet(state.bet || DEFAULT_BET, state.bankroll);
     save();
-    render({ focusKey: state.bet > 0 ? 'deal' : 'new-game' });
+    render({ focusKey: state.bet > 0 ? 'deal' : 'bonus' });
     announce(state.bet > 0
       ? `Place your bet. Bankroll $${state.bankroll}.`
-      : `You’re out of chips. Start over for a fresh $${START_BANKROLL} bankroll.`);
+      : `You’re out of chips. Win a High Card bonus round to get back in, or start over.`);
   }
 
   function newGame() {
@@ -489,7 +602,10 @@ export function mountBlackjack(host, api = {}) {
     hint = null;
     state = history.pop();
     save();
-    if (state.phase === 'dealer') {
+    if (state.phase === 'bonus') {
+      render({ focusKey: state.bonus?.picked === null ? 'bonus-choice-0' : 'bonus-retry' });
+      announce('Undone. High Card bonus round.');
+    } else if (state.phase === 'dealer') {
       render({ focusKey: 'root' });
       announce('Undone. Dealer’s turn.');
       scheduleDealer(650);
@@ -500,7 +616,7 @@ export function mountBlackjack(host, api = {}) {
       render({ focusKey: 'deal' });
       announce('Undone. Place your bet and deal.');
     } else {
-      render({ focusKey: state.bankroll < MIN_BET ? 'new-game' : 'next-hand' });
+      render({ focusKey: state.bankroll < MIN_BET ? 'bonus' : 'next-hand' });
       announce('Undone.');
     }
   }
@@ -524,7 +640,7 @@ export function mountBlackjack(host, api = {}) {
         ? 'hit'
         : recommendation === 'stand'
           ? 'stand'
-          : `double down for another $${state.bet}`;
+          : `double down for another $${state.wager}`;
       announce(`Hint: ${text}.`);
       return;
     }
@@ -532,7 +648,19 @@ export function mountBlackjack(host, api = {}) {
       announce('Wait for the dealer to finish drawing.');
       return;
     }
-    announce('The hand is over. Choose Next hand or start over.');
+    if (state.phase === 'bonus' && state.bonus) {
+      if (state.bonus.picked === null) {
+        announce(`Hint: pick any face-down card to try to beat the dealer’s ${cardText(state.bonus.dealer)}.`);
+      } else if (state.bonus.outcome === 'win') {
+        announce('Hint: choose Back to table to keep your winnings.');
+      } else {
+        announce('Hint: choose Try again for another free High Card round.');
+      }
+      return;
+    }
+    announce(state.bankroll < MIN_BET
+      ? 'The hand is over. Play High Card to earn chips, or start over.'
+      : 'The hand is over. Choose Next hand or start over.');
   }
 
   /* ------------------------------ Rendering -------------------------- */
@@ -624,11 +752,119 @@ export function mountBlackjack(host, api = {}) {
       panel.append(p);
     }
     if (state.bankroll < MIN_BET) {
-      panel.append(makeButton('Start over', 'bj-btn is-primary bj-result-action', 'new-game', 'new-game'));
+      const actions = document.createElement('div');
+      actions.className = 'bj-result-actions';
+      actions.append(
+        makeButton('Play High Card', 'bj-btn is-primary bj-result-action', 'bonus', 'bonus'),
+        makeButton('Start over', 'bj-btn bj-result-secondary', 'new-game', 'new-game'),
+      );
+      panel.append(actions);
     } else {
       panel.append(makeButton('Next hand', 'bj-btn is-primary bj-result-action', 'next-hand', 'next-hand'));
     }
     return panel;
+  }
+
+  function renderBonus() {
+    const bonus = state.bonus;
+    const wrap = document.createElement('div');
+    wrap.className = 'bj-bonus';
+
+    const dealerSide = document.createElement('section');
+    dealerSide.className = 'bj-side bj-dealer';
+    dealerSide.setAttribute('aria-label', 'Dealer bonus card');
+    const dealerHead = document.createElement('div');
+    dealerHead.className = 'bj-head';
+    const dealerWho = document.createElement('div');
+    dealerWho.className = 'bj-who';
+    const dealerName = document.createElement('span');
+    dealerName.className = 'bj-name';
+    dealerName.textContent = DEALER_NAME;
+    const dealerTag = document.createElement('span');
+    dealerTag.className = 'bj-tag';
+    dealerTag.textContent = 'High card';
+    dealerWho.append(dealerName, dealerTag);
+    const dealerTotal = document.createElement('span');
+    dealerTotal.className = 'bj-total';
+    dealerTotal.textContent = rankLabel(bonus.dealer.rank);
+    dealerHead.append(dealerWho, dealerTotal);
+    const dealerHand = document.createElement('div');
+    dealerHand.className = 'bj-hand bj-dealer-hand';
+    dealerHand.setAttribute('role', 'group');
+    dealerHand.setAttribute('aria-label', 'Dealer card');
+    dealerHand.append(renderCard(bonus.dealer));
+    dealerSide.append(dealerHead, dealerHand);
+
+    const center = document.createElement('div');
+    center.className = 'bj-center';
+    const prompt = document.createElement('p');
+    prompt.className = 'bj-prompt';
+    if (bonus.picked === null) {
+      prompt.textContent = `High Card: beat the dealer’s ${cardText(bonus.dealer)} to earn $${BONUS_REWARD}. Pick one of the three cards.`;
+    } else {
+      prompt.textContent = `You picked ${cardText(bonus.choices[bonus.picked])} against the dealer’s ${cardText(bonus.dealer)}.`;
+    }
+    const choices = document.createElement('div');
+    choices.className = 'bj-choices';
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', 'Bonus cards');
+    bonus.choices.forEach((card, index) => {
+      let button;
+      if (bonus.picked === null) {
+        button = cardButton(card, { faceDown: true, label: `Pick card ${index + 1} of 3` });
+        button.classList.add('bj-choice');
+        button.dataset.action = 'bonus-pick';
+        button.dataset.index = String(index);
+        button.dataset.focus = `bonus-choice-${index}`;
+      } else if (bonus.picked === index) {
+        button = renderCard(card);
+        button.classList.add('bj-choice', 'is-selected');
+        button.setAttribute('aria-label', `${cardText(card)}, ${cardName(card)}, your picked card`);
+      } else {
+        button = renderCard(card, { faceDown: true, label: `Unused card ${index + 1} of 3` });
+        button.classList.add('bj-choice');
+      }
+      choices.append(button);
+    });
+    center.append(prompt, choices);
+
+    if (bonus.picked === null) {
+      wrap.append(dealerSide, center);
+      return wrap;
+    }
+
+    const picked = bonus.choices[bonus.picked];
+    const panel = document.createElement('div');
+    panel.className = 'bj-result';
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', 'High Card result');
+    if (bonus.outcome === 'win') panel.classList.add('is-win');
+    else if (bonus.outcome === 'lose') panel.classList.add('is-loss');
+    else panel.classList.add('is-push');
+    const headline = document.createElement('h2');
+    headline.className = 'bj-result-headline';
+    headline.textContent = bonus.outcome === 'win'
+      ? `You won $${BONUS_REWARD}!`
+      : bonus.outcome === 'tie'
+        ? 'Tie. Try again.'
+        : 'Dealer’s card is higher.';
+    panel.append(headline);
+    const line = document.createElement('p');
+    line.className = 'bj-result-line';
+    line.textContent = bonus.outcome === 'win'
+      ? `Your ${cardText(picked)} beats the dealer’s ${cardText(bonus.dealer)}. Bankroll is now $${state.bankroll}.`
+      : bonus.outcome === 'tie'
+        ? `Your ${cardText(picked)} matches the dealer’s ${cardText(bonus.dealer)}. Try again—it costs nothing.`
+        : `Your ${cardText(picked)} loses to the dealer’s ${cardText(bonus.dealer)}. Try again—it costs nothing.`;
+    panel.append(line);
+    if (bonus.outcome === 'win') {
+      panel.append(makeButton('Back to table', 'bj-btn is-primary bj-result-action', 'bonus-finish', 'bonus-finish'));
+    } else {
+      panel.append(makeButton('Try again', 'bj-btn is-primary bj-result-action', 'bonus-retry', 'bonus-retry'));
+    }
+    center.append(panel);
+    wrap.append(dealerSide, center);
+    return wrap;
   }
 
   function renderCenter() {
@@ -640,8 +876,16 @@ export function mountBlackjack(host, api = {}) {
       const prompt = document.createElement('p');
       prompt.className = 'bj-prompt';
       if (max < MIN_BET) {
-        prompt.textContent = `You’re out of chips. Start over for a fresh $${START_BANKROLL} bankroll.`;
-        center.append(prompt, makeButton('Start over', 'bj-btn is-primary', 'new-game', 'new-game'));
+        prompt.textContent = `You’re out of chips. Win a High Card round for $${BONUS_REWARD}, or start over for a fresh $${START_BANKROLL} bankroll.`;
+        const actions = document.createElement('div');
+        actions.className = 'bj-actions';
+        actions.setAttribute('role', 'group');
+        actions.setAttribute('aria-label', 'Out of chips options');
+        actions.append(
+          makeButton('Play High Card', 'bj-btn is-primary', 'bonus', 'bonus'),
+          makeButton('Start over', 'bj-btn', 'new-game', 'new-game'),
+        );
+        center.append(prompt, actions);
         return center;
       }
       prompt.textContent = 'Place your bet, then deal.';
@@ -680,7 +924,7 @@ export function mountBlackjack(host, api = {}) {
         makeButton('Stand', `bj-btn${highlighted('stand')}`, 'stand', 'stand'),
       );
       const double = makeButton(
-        `Double down ($${state.bet})`,
+        `Double down ($${state.wager})`,
         `bj-btn${highlighted('double')}`,
         'double',
         'double',
@@ -726,11 +970,19 @@ export function mountBlackjack(host, api = {}) {
     bankroll.innerHTML = `Bankroll <b>$${state.bankroll}</b>`;
     const bet = document.createElement('span');
     bet.className = 'bj-chip';
-    bet.innerHTML = `Bet <b>${state.bet > 0 ? `$${state.bet}` : '—'}</b>`;
+    if (state.phase === 'bonus') {
+      bet.innerHTML = `Bonus <b>$${BONUS_REWARD}</b>`;
+    } else if (state.phase === 'bet') {
+      bet.innerHTML = `Bet <b>${state.bet > 0 ? `$${state.bet}` : '—'}</b>`;
+    } else {
+      bet.innerHTML = `Bet <b>${state.wager > 0 ? `$${state.wager}` : '—'}</b>`;
+    }
     stats.append(bankroll, bet);
     table.append(stats);
 
-    if (state.dealer.length || state.hand.length) {
+    if (state.phase === 'bonus' && state.bonus) {
+      table.append(renderBonus());
+    } else if (state.dealer.length || state.hand.length) {
       table.append(renderSide('dealer'), renderCenter(), renderSide('player'));
     } else {
       const placeholder = document.createElement('div');
@@ -771,6 +1023,10 @@ export function mountBlackjack(host, api = {}) {
     else if (action === 'stand') stand();
     else if (action === 'double') doubleDown();
     else if (action === 'next-hand') nextHand();
+    else if (action === 'bonus') startBonus();
+    else if (action === 'bonus-pick') pickBonus(Number(target.dataset.index));
+    else if (action === 'bonus-retry') retryBonus();
+    else if (action === 'bonus-finish') finishBonus();
     else if (action === 'new-game') newGame();
   }
 
@@ -782,8 +1038,20 @@ export function mountBlackjack(host, api = {}) {
   /* ----------------------------- Lifecycle --------------------------- */
 
   function resume() {
+    if (state.phase === 'bonus' && state.bonus) {
+      const focus = state.bonus.picked === null
+        ? 'bonus-choice-0'
+        : state.bonus.outcome === 'win' ? 'bonus-finish' : 'bonus-retry';
+      render({ focusKey: focus });
+      if (state.bonus.picked === null) {
+        announce(`High Card bonus. Beat the dealer’s ${cardText(state.bonus.dealer)} to earn $${BONUS_REWARD}. Pick a card.`);
+      } else {
+        announce('Welcome back. Finish or retry the High Card bonus.');
+      }
+      return;
+    }
     if (state.phase === 'roundOver') {
-      render({ focusKey: state.bankroll < MIN_BET ? 'new-game' : 'next-hand' });
+      render({ focusKey: state.bankroll < MIN_BET ? 'bonus' : 'next-hand' });
       if (state.outcome?.headline) announce(`${state.outcome.headline} ${state.outcome.lines.join(' ')}`);
       return;
     }
@@ -799,10 +1067,10 @@ export function mountBlackjack(host, api = {}) {
       return;
     }
     state.bet = clampBet(state.bet || DEFAULT_BET, state.bankroll);
-    render({ focusKey: state.bet > 0 ? 'deal' : 'new-game' });
+    render({ focusKey: state.bet > 0 ? 'deal' : 'bonus' });
     announce(state.bet > 0
       ? `Welcome back. Bankroll $${state.bankroll}. Place your bet and deal.`
-      : `You’re out of chips. Start over for a fresh $${START_BANKROLL} bankroll.`);
+      : `You’re out of chips. Win a High Card bonus round to get back in, or start over.`);
   }
 
   let saved = null;
@@ -813,6 +1081,7 @@ export function mountBlackjack(host, api = {}) {
     saved = null;
   }
 
+  saved = normalizeState(saved);
   if (isValidState(saved)) {
     state = clone(saved);
   } else {

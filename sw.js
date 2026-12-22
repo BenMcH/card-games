@@ -1,14 +1,14 @@
-const cacheName = 'card-table-v7';
+const cacheName = 'card-table-v8';
 const files = [
-  './', './index.html', './app.js?v=7', './style.css?v=7', './manifest.webmanifest',
+  './', './index.html', './app.js?v=8', './style.css?v=8', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch.png',
   './assets/card-table.webp',
-  './games/cards.js', './games/feedback.js?v=7', './games/classics.js?v=7', './games/classics.css?v=7',
-  './games/patience.js?v=7', './games/patience.css?v=7', './games/bots.js?v=7', './games/bots.css?v=7',
-  './games/gin.js?v=7', './games/gin.css?v=7',
-  './games/trash.js?v=7', './games/trash.css?v=7',
-  './games/rummy-relay.js?v=7', './games/rummy-relay.css?v=7',
-  './games/blackjack.js?v=7', './games/blackjack.css?v=7',
+  './games/cards.js', './games/feedback.js?v=8', './games/classics.js?v=8', './games/classics.css?v=8',
+  './games/patience.js?v=8', './games/patience.css?v=8', './games/bots.js?v=8', './games/bots.css?v=8',
+  './games/gin.js?v=8', './games/gin.css?v=8',
+  './games/trash.js?v=8', './games/trash.css?v=8',
+  './games/rummy-relay.js?v=8', './games/rummy-relay.css?v=8',
+  './games/blackjack.js?v=8', './games/blackjack.css?v=8',
 ];
 const scope = self.registration.scope;
 const assets = new Set(files.map(file => new URL(file, scope).href));
