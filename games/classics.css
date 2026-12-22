@@ -1,0 +1,242 @@
+/* Klondike Solitaire and FreeCell layout.
+   Shared card faces and card backs live in style.css (.playing-card). */
+
+.classics-game {
+  --classic-gap: clamp(3px, 1.2cqw, 7px);
+  --classic-down-step: clamp(7px, 2.6cqw, 14px);
+  --classic-up-step: clamp(18px, 6.2cqw, 36px);
+  --classic-serif: Georgia, 'Times New Roman', serif;
+  container-type: inline-size;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: #fff6e2;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.classics-game:focus { outline: none; }
+.classics-game button { font-family: inherit; touch-action: manipulation; }
+
+/* Compact game controls */
+.classics-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: clamp(6px, 2.1cqw, 12px);
+}
+.classics-segment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(255, 248, 232, .32);
+  border-radius: 9px;
+  background: rgba(7, 24, 17, .24);
+}
+.classics-chip {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #fff6e2;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.classics-chip:hover { background: rgba(255, 246, 226, .12); }
+.classics-chip.is-active {
+  background: #efd499;
+  color: #203c31;
+  box-shadow: 0 1px 2px rgba(5, 16, 11, .35);
+}
+.classics-chip.is-active:hover { background: #f8e2b4; }
+.classics-stats {
+  min-width: 0;
+  overflow: hidden;
+  color: #f7e1a8;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.classics-auto {
+  flex: 0 0 auto;
+  min-height: 38px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 248, 232, .38);
+  border-radius: 8px;
+  background: #345344;
+  color: #fff8e8;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.classics-auto:hover { background: #476957; }
+.classics-auto:active { background: #2c493b; }
+
+/* Top row and tableau are aligned to the same card grid. */
+.classics-top,
+.classics-tableau {
+  display: grid;
+  gap: var(--classic-gap);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+.klondike-top,
+.klondike-tableau { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.freecell-top,
+.freecell-tableau { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.classics-tableau { margin-top: clamp(8px, 2.4cqw, 16px); }
+.classic-pile,
+.classic-col {
+  position: relative;
+  min-width: 0;
+}
+.classics-spacer { min-width: 0; }
+
+/* Tableau stacks: the holder sets the height, the card overlaps upward. */
+.card-holder {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.card-holder > .playing-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.card-holder.is-top { aspect-ratio: 5 / 7; }
+.card-holder:not(.is-top) { height: var(--classic-down-step); }
+.card-holder.is-face-up:not(.is-top) { height: var(--classic-up-step); }
+.classics-game .playing-card.is-static {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* Empty slots */
+.classics-game .classics-slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1.5px dashed rgba(255, 246, 226, .42);
+  border-radius: clamp(4px, 1.15cqw, 8px);
+  background: rgba(7, 24, 17, .25);
+  color: rgba(255, 246, 226, .72);
+  font: inherit;
+  line-height: 1;
+  box-shadow: inset 0 1px 4px rgba(4, 15, 10, .18);
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.classics-game .classics-slot:not(:disabled):hover {
+  border-color: rgba(255, 246, 226, .78);
+  background: rgba(255, 246, 226, .12);
+}
+.classics-game .classics-slot:active:not(:disabled) { background: rgba(255, 246, 226, .19); }
+.classics-game .classics-slot:disabled,
+.classics-game .classics-slot.is-disabled {
+  cursor: default;
+  opacity: .56;
+}
+.classics-game .classics-slot-glyph {
+  font-family: var(--classic-serif);
+  font-size: clamp(13px, 4.9cqw, 27px);
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
+.classics-game .classics-slot.suit-H .classics-slot-glyph,
+.classics-game .classics-slot.suit-D .classics-slot-glyph { color: #ffc1b8; }
+
+/* Count bubbles on stock and waste */
+.classics-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #142b21;
+  color: #fff7e6;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.02em;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(255, 247, 230, .38);
+}
+
+/* Card interaction cues inside the table only. */
+.classics-game .playing-card:not(.is-static):active { filter: brightness(.96); }
+.classics-game .playing-card.is-selected { z-index: 3; }
+.classics-game .playing-card:focus-visible {
+  z-index: 5;
+  outline: 3px solid #ffda86;
+  outline-offset: 1px;
+}
+.classics-game .classics-slot:focus-visible {
+  z-index: 5;
+  outline: 3px solid #ffda86;
+  outline-offset: 2px;
+}
+.classics-game .playing-card.hint-source,
+.classics-game .classics-slot.hint-source {
+  z-index: 4;
+  outline: 2px dashed #ffd166;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px rgba(255, 209, 102, .34), 0 0 15px rgba(255, 209, 102, .5);
+  animation: classic-hint-glow 1.5s ease-in-out infinite;
+}
+.classics-game .playing-card.hint-destination,
+.classics-game .classics-slot.hint-destination {
+  z-index: 4;
+  outline: 2px dashed #8fe3c0;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px rgba(143, 227, 192, .3), 0 0 15px rgba(143, 227, 192, .48);
+  animation: classic-hint-glow 1.5s ease-in-out infinite;
+}
+.classics-game .playing-card.is-selected.hint-source {
+  outline: 3px solid #ffd166;
+  outline-offset: 1px;
+}
+@keyframes classic-hint-glow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.08); }
+}
+
+/* Slightly tighter controls on very narrow phones. */
+@container (max-width: 310px) {
+  .classics-controls { gap: 4px; }
+  .classics-chip { padding-inline: 5px; font-size: .74rem; }
+  .classics-auto { padding-inline: 6px; font-size: .74rem; }
+  .classics-stats { font-size: .68rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .classics-game *,
+  .classics-game *::before,
+  .classics-game *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

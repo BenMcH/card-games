@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Card Table",
+  "short_name": "Card Table",
+  "description": "Eight ad-free classic card games, including solitaire and computer opponents.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f1e6",
+  "theme_color": "#172b23",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

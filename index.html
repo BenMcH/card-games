@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <meta name="theme-color" content="#172b23">
+  <meta name="description" content="A quiet place to play Solitaire, Spider, Hearts, Gin Rummy, and more. Free and ad-free.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Card Table · Classic card games</title>
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./games/classics.css">
+  <link rel="stylesheet" href="./games/patience.css">
+  <link rel="stylesheet" href="./games/bots.css">
+  <link rel="stylesheet" href="./games/gin.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to content</a>
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a class="brand" href="#/" aria-label="Card Table home"><span class="brand-mark" aria-hidden="true">♣</span>Card Table</a>
+      <button type="button" class="header-action" id="install"><span aria-hidden="true">↓</span> <span>Install app</span></button>
+    </div>
+  </header>
+  <main id="main" class="frame" tabindex="-1"></main>
+  <footer class="frame footer"><span>Card Table</span><span>Ad-free. Progress stays on this device.</span></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title"></h2>
+      <form method="dialog"><button type="submit" class="close" aria-label="Close dialog">×</button></form>
+    </div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <noscript>Enable JavaScript to play Card Table.</noscript>
+</body>
+</html>
